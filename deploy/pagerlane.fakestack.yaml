@@ -1,0 +1,89 @@
+# Pagerlane configuration for the fakestack test double (backend/cmd/fakestack).
+# Used for UI development and the fast E2E job. Its numbers are synthetic.
+listen: ":8088"
+environment: fakestack
+database_url: ${DATABASE_URL}
+
+datasources:
+  - name: prometheus
+    type: prometheus
+    url: http://localhost:19090
+  - name: alertmanager
+    type: alertmanager
+    url: http://localhost:19093
+  - name: tempo
+    type: tempo
+    url: http://localhost:13200
+  - name: jaeger            # the demo's own trace store; switch routing.traces to use it
+    type: jaeger
+    url: http://jaeger:16686/jaeger/ui
+  - name: opensearch
+    type: opensearch
+    url: http://localhost:19200
+  - name: signalyard        # stub until Signalyard's unified query API exists
+    type: signalyard
+    url: http://signalyard:8080
+
+routing:
+  metrics: prometheus
+  alerts: alertmanager
+  traces: tempo
+  logs: opensearch
+
+flags:
+  type: flagd-ui
+  url: http://localhost:14000
+  poll_interval: 10s
+  # Which services evaluate each flag (from the demo's source); used for the
+  # blast radius shown before a rollback.
+  services:
+    paymentFailure: [payment]
+    paymentUnreachable: [checkout]
+    cartFailure: [cart]
+    productCatalogFailure: [product-catalog]
+    adHighCpu: [ad]
+    adFailure: [ad]
+    adManualGc: [ad]
+    kafkaQueueProblems: [fraud-detection]
+    recommendationCacheFailure: [recommendation]
+    emailMemoryLeak: [email]
+    imageSlowLoad: [frontend]
+    loadGeneratorFloodHomepage: [load-generator]
+
+scaler:
+  type: none
+  reason: >-
+    The demo runs on docker compose, where every demo service is a single named
+    container, so there is no replica count to change. Pagerlane scales
+    Deployments through the Kubernetes API when scaler.type is kubernetes.
+
+links:
+  grafana: http://localhost:8080/grafana/
+  prometheus: http://localhost:9090/
+  alertmanager: http://localhost:9093/
+  traces: http://localhost:8080/grafana/explore?left=%7B%22datasource%22:%22tempo%22,%22queries%22:%5B%7B%22query%22:%22{trace_id}%22%7D%5D%7D
+
+study:
+  enabled: true
+  scenarios:
+    - id: S1
+      title: Checkout payments failing
+      flag: paymentFailure
+      variant: "50%"
+      alertname: ServiceHighErrorRate
+      service: payment
+      root_cause: The paymentFailure feature flag was set to 50%, so the payment service fails half of Charge requests; checkout and frontend fail as callers.
+    - id: S2
+      title: Product pages erroring
+      flag: productCatalogFailure
+      variant: "on"
+      alertname: ServiceHighErrorRate
+      service: product-catalog
+      root_cause: The productCatalogFailure feature flag was turned on, so product-catalog fails GetProduct for one specific product id; frontend product pages for that item fail.
+    - id: S3
+      title: Order processing falling behind
+      flag: kafkaQueueProblems
+      variant: "on"
+      alertname: KafkaConsumerLagHigh
+      service: fraud-detection
+      root_cause: The kafkaQueueProblems feature flag was turned on, so checkout sends 100 extra orders to Kafka per order and the fraud-detection consumer sleeps 1 second per record; the fraud-detection consumer group lag grows. No request errors.
