@@ -1,0 +1,123 @@
+// Package flags reads and changes feature flags. The demo uses the
+// OpenTelemetry Demo's flagd, edited through the flagd-ui HTTP API
+// (GET /api/read, POST /api/write), the same API its web UI uses.
+package flags
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"sort"
+	"strings"
+)
+
+// Flag is one feature flag.
+type Flag struct {
+	Key            string   `json:"key"`
+	Description    string   `json:"description"`
+	DefaultVariant string   `json:"default_variant"`
+	Variants       []string `json:"variants"`
+	State          string   `json:"state"`
+}
+
+// Provider reads and sets flags.
+type Provider interface {
+	List(ctx context.Context) ([]Flag, error)
+	SetDefaultVariant(ctx context.Context, key, variant string) error
+}
+
+// FlagdUI talks to flagd-ui.
+type FlagdUI struct {
+	URL    string
+	Client *http.Client
+}
+
+func (f *FlagdUI) readRaw(ctx context.Context) (map[string]any, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(f.URL, "/")+"/api/read", nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := f.Client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("flagd-ui: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("flagd-ui: read returned HTTP %d", resp.StatusCode)
+	}
+	var doc struct {
+		Flags map[string]any `json:"flags"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&doc); err != nil {
+		return nil, fmt.Errorf("flagd-ui: decode: %w", err)
+	}
+	return doc.Flags, nil
+}
+
+// ParseFlags converts flagd's flag map into sorted Flags. Exported for tests.
+func ParseFlags(raw map[string]any) []Flag {
+	out := make([]Flag, 0, len(raw))
+	for k, v := range raw {
+		m, _ := v.(map[string]any)
+		f := Flag{Key: k}
+		f.Description, _ = m["description"].(string)
+		f.DefaultVariant, _ = m["defaultVariant"].(string)
+		f.State, _ = m["state"].(string)
+		if vars, ok := m["variants"].(map[string]any); ok {
+			for name := range vars {
+				f.Variants = append(f.Variants, name)
+			}
+			sort.Strings(f.Variants)
+		}
+		out = append(out, f)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
+	return out
+}
+
+// List implements Provider.
+func (f *FlagdUI) List(ctx context.Context) ([]Flag, error) {
+	raw, err := f.readRaw(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFlags(raw), nil
+}
+
+// SetDefaultVariant implements Provider. It reads the whole flag document,
+// changes one flag's defaultVariant and writes the document back, which is
+// what flagd-ui's own dashboard does.
+func (f *FlagdUI) SetDefaultVariant(ctx context.Context, key, variant string) error {
+	raw, err := f.readRaw(ctx)
+	if err != nil {
+		return err
+	}
+	m, ok := raw[key].(map[string]any)
+	if !ok {
+		return fmt.Errorf("flagd-ui: unknown flag %q", key)
+	}
+	vars, _ := m["variants"].(map[string]any)
+	if _, ok := vars[variant]; !ok {
+		return fmt.Errorf("flagd-ui: flag %q has no variant %q", key, variant)
+	}
+	m["defaultVariant"] = variant
+	body, _ := json.Marshal(map[string]any{"data": map[string]any{"flags": raw}})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(f.URL, "/")+"/api/write", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := f.Client.Do(req)
+	if err != nil {
+		return fmt.Errorf("flagd-ui: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 300))
+		return fmt.Errorf("flagd-ui: write returned HTTP %d: %s", resp.StatusCode, b)
+	}
+	return nil
+}
