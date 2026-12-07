@@ -1,0 +1,235 @@
+# Pagerlane
+
+Pagerlane is an incident-response console for the person who just got paged.
+It takes a firing alert and walks the responder through **Detect → Diagnose →
+Mitigate → Review** on one screen: how bad it is, when it started, what
+changed just before, the grouped error logs, the failing traces, a one-click
+jump from any spike to the traces and logs at that moment, safe and audited
+actions, roles and handoffs, a timeline shared live with everyone on the
+incident, and a review draft at the end.
+
+It reads only through standard APIs (Prometheus, Alertmanager v2, Tempo or
+Jaeger, OpenSearch) behind a small adapter interface, and is built to be
+studied: a usability-study kit compares time to diagnosis against Grafana.
+
+![Pagerlane walkthrough: alert, diagnosis, flag rollback, review](docs/img/walkthrough.gif)
+
+*Recorded against the **realstack** environment (real Prometheus,
+Alertmanager, Tempo, OpenSearch and OpenTelemetry Collector, fed by a
+synthetic three-service workload), not the full OpenTelemetry Demo. See
+[How it was tested](#how-it-was-tested).*
+
+## Contents
+
+- [Architecture](#architecture)
+- [Run it](#run-it)
+- [Trigger faults](#trigger-faults)
+- [Design summary](#design-summary)
+- [Usability study](#usability-study)
+- [How it was tested](#how-it-was-tested)
+- [Conventions](#conventions)
+- [Limits and known gaps](#limits-and-known-gaps)
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph demo["OpenTelemetry Demo (docker compose)"]
+    svcs["shop services<br/>(OTel SDKs)"] --> col["OTel Collector<br/>+ conventions transform<br/>+ span metrics"]
+    flagd["flagd + flagd-ui<br/>(fault injection)"] -.-> svcs
+  end
+  col -->|OTLP| tempo["Tempo"]
+  col -->|OTLP| prom["Prometheus<br/>+ alert rules"]
+  col -->|logs| os["OpenSearch"]
+  prom --> am["Alertmanager"]
+
+  subgraph pl["Pagerlane"]
+    bff["Go BFF (Gin)<br/>DataSource adapters<br/>incident, actions, audit,<br/>review, study"]
+    web["React + TS + Tailwind"]
+    db[("PostgreSQL<br/>incidents, timeline,<br/>append-only audit log")]
+    web <-->|REST + SSE| bff
+    bff --- db
+  end
+
+  bff -->|HTTP API| prom
+  bff -->|v2 API| am
+  bff -->|search, trace| tempo
+  bff -->|_search| os
+  bff -->|read, write flags| flagd
+  bff -.->|own traces, metrics| col
+  grafana["Grafana<br/>(study baseline)"] --> prom & tempo & os & am
+```
+
+* **backend/**: Go 1.26, Gin. `internal/datasource` defines `MetricsSource`,
+  `AlertsSource`, `TracesSource` and `LogsSource`; adapters for Prometheus,
+  Alertmanager, Tempo, Jaeger, OpenSearch and a stub for Signalyard register
+  themselves by type. Which adapter serves which signal is config
+  (`deploy/pagerlane.yaml`, `routing:`), so adding a source such as Rigforge
+  or Signalyard is a new `datasources:` entry, not code in the incident view.
+* **frontend/**: React 19, TypeScript, Vite, Tailwind v4. Charts are
+  hand-built SVG (one series each, anomaly band, baseline line, crosshair,
+  table view).
+* **Live updates**: server-sent events per incident (timeline, roles,
+  presence).
+* **Storage**: PostgreSQL. The audit log is hash-chained and a trigger
+  rejects UPDATE, DELETE and TRUNCATE.
+* **Dogfooding**: Pagerlane exports its own traces, metrics and JSON logs
+  with the shared conventions to the same collector.
+
+## Run it
+
+### Full demo (needs Docker with about 10 GB of memory)
+
+```sh
+scripts/demo-up.sh        # clones opentelemetry-demo 3.1.0 into .demo/, adds the overlay, starts everything
+open http://localhost:8088   # Pagerlane
+open http://localhost:8080/grafana/   # Grafana (baseline)
+scripts/demo-down.sh      # stop (add -v to drop data)
+```
+
+The overlay (`deploy/demo/`) adds Tempo, Alertmanager, Pagerlane's alert
+rules and Prometheus config, a collector "extras" config with the
+conventions transform and span-metric exemplars, Grafana data sources for
+Tempo and Alertmanager, Postgres and Pagerlane itself.
+
+### realstack (real backends, synthetic workload; runs in CI)
+
+```sh
+scripts/realstack-up.sh   # Prometheus, Alertmanager, Tempo, OpenSearch, collector, Postgres + synthload
+cd backend && DATABASE_URL='postgres://pagerlane:pagerlane@localhost:5432/pagerlane?sslmode=disable' \
+  PAGERLANE_ACTION_SECRET=dev go run ./cmd/pagerlane -config ../deploy/pagerlane.realstack.yaml -static ../frontend/dist
+scripts/realstack-down.sh
+```
+
+`backend/cmd/synthload` simulates frontend → checkout → payment over OTLP and
+serves a flagd-ui compatible API on :14001 where `paymentFailure` works as in
+the demo. Its latencies and error counts are synthetic.
+
+### UI development (no Docker)
+
+```sh
+cd backend && go run ./cmd/fakestack &      # test double for all the APIs; synthetic data
+cd frontend && npm ci && npm run build
+cd backend && PAGERLANE_ACTION_SECRET=dev go run ./cmd/pagerlane -store memory \
+  -config ../deploy/pagerlane.fakestack.yaml -static ../frontend/dist
+```
+
+## Trigger faults
+
+Faults are the demo's own flagd feature flags.
+
+```sh
+scripts/scenarios/inject.sh S1   # paymentFailure = 50%        -> ServiceHighErrorRate on payment
+scripts/scenarios/inject.sh S2   # productCatalogFailure = on  -> ServiceHighErrorRate on product-catalog
+scripts/scenarios/inject.sh S3   # kafkaQueueProblems = on     -> KafkaConsumerLagHigh on fraud-detection
+scripts/scenarios/reset.sh       # all flags off, open incidents resolved, wait for alerts to clear
+```
+
+Rules are in `deploy/demo/rules/pagerlane-demo.yml` (`for: 1m`, so an alert
+fires a few minutes after injection). For realstack, prefix with
+`FLAGD_UI_URL=http://localhost:14001`; only S1 has an effect there.
+
+## Design summary
+
+Full reasoning in [docs/design.md](docs/design.md).
+
+* **Reading order is the triage order**: how bad, the three leads (anomaly
+  window, change just before, top error log), then evidence, then actions.
+* **Progressive disclosure**: evidence sections collapse with a one-line
+  summary and a single-key shortcut.
+* **One click from spike to cause**: click any chart point for the failing
+  traces, error logs and exemplars at that moment.
+* **One vocabulary**: labels come from one file and attribute names are shown
+  exactly as they appear in queries.
+* **Safe actions**: flag rollback, scale and silence all preview the exact
+  effect, blast radius and undo; execution is bound to the previewed state by
+  a signed token and refused if anything changed; every step is in an
+  append-only, hash-chained audit log and on the timeline.
+* **Coordination**: incident commander, responder and communications roles;
+  handoffs require a note; one live timeline.
+* **Review draft**: computed facts (detection time, time to diagnosis, time
+  to mitigation, actions, timeline, follow-ups) with "unknown" where data is
+  missing; contributing factors are left for a person. Markdown export.
+* **Keyboard first and accessible**: `? r m n i s c l t v Esc`; WCAG 2.1 AA
+  contrast checked by script; axe-core checks in E2E; light and dark mode.
+
+## Usability study
+
+Within-subjects, 5 participants, 3 scripted scenarios with known root
+causes, Pagerlane vs Grafana-only, Williams-design counterbalancing.
+Pagerlane times diagnosis on the server from opening the alert to submitting
+a root cause; the Grafana condition uses a minimal timer page. Kit:
+[docs/study/](docs/study/README.md) (session script, interview guide,
+scenarios and grading rule, task order, results template, workflow map) and
+`scripts/analyze_study.py` (per-participant and median time to diagnosis, %
+change vs baseline, accuracy).
+
+### Results
+
+No sessions have been run yet. This table stays empty until they are; it is
+filled from `python3 scripts/analyze_study.py <graded export>`.
+
+| Participant | Pagerlane, median time to diagnosis | Grafana, median time to diagnosis | % change |
+|---|---|---|---|
+| P1 | | | |
+| P2 | | | |
+| P3 | | | |
+| P4 | | | |
+| P5 | | | |
+| **All tasks** | | | |
+
+| Tool | Accuracy (correct / graded) |
+|---|---|
+| Pagerlane | |
+| Grafana | |
+
+## How it was tested
+
+| What | Where | Runs in |
+|---|---|---|
+| Go unit tests: adapters (recorded API responses), registry, OTLP parsing, store, actions and confirmation tokens, audit chain, anomaly detection, review facts, study schedule, change watcher | `backend/**/*_test.go` | CI `go` |
+| Postgres store, including the append-only audit trigger | `internal/store/postgres_test.go` | CI `go` (Postgres service) |
+| Adapters against real Prometheus, Alertmanager, Tempo, OpenSearch and collector: convention labels, exemplars, the alert rule firing, silences, ss4o log mapping, log → trace correlation | `internal/datasource/realstack/` | CI `realstack` |
+| Playwright E2E: alert → incident → spike click → live note in a second browser → handoff → root cause → flag rollback behind confirmation → review export → audit chain; error and help states; axe-core in light and dark | `e2e/tests/` | CI `e2e-fakestack` and `realstack`; `demo-e2e` on demand against the full OpenTelemetry Demo |
+| Colour contrast of every text/background token pair | `frontend/scripts/contrast.mjs` | CI `frontend` |
+| Study analysis arithmetic | `scripts/test_analyze_study.py` | CI `study-script` |
+
+Measured results (test counts, axe and contrast checks, incident view
+timing) and the commands that produced them are in
+[docs/measurements.md](docs/measurements.md).
+
+The realstack run found a real pipeline bug: OpenSearch rejected every log
+once both `deployment.environment` and `deployment.environment.name` were
+present (dynamic mapping makes the dotted name an object). The collector
+transform now keeps the convention key and drops the other for logs.
+
+## Conventions
+
+Pagerlane, Signalyard and Rigforge share one telemetry schema: OTel resource
+attributes, the Prometheus labels they map to, and the JSON log fields.
+[docs/conventions.md](docs/conventions.md) is a verbatim copy shared across
+the three repos.
+
+## Limits and known gaps
+
+* **Not yet run against the full OpenTelemetry Demo.** Its images could not
+  be pulled in the build environment. The `demo-e2e` workflow and
+  `scripts/demo-up.sh` are ready; until they have run, the `ServiceHighCpu`
+  and `KafkaConsumerLagHigh` rules (metric names `jvm_cpu_recent_utilization_ratio`
+  and `kafka_consumer_group_lag`) are unverified.
+* **No authentication.** The user is a name stored in the browser and sent as
+  a header; fine for a demo, not for production.
+* **Scale is unavailable on docker compose** (single named containers). The
+  Kubernetes scaler is implemented and unit-tested but not run against a
+  cluster.
+* **Flag flips are recorded while Pagerlane is watching.** A flag already on
+  at startup is shown as "on when Pagerlane started watching; set time
+  unknown".
+* **The study favours Pagerlane on change detection**: all three faults are
+  flag flips, which Pagerlane shows next to the anomaly. See the threats to
+  validity in [docs/study/README.md](docs/study/README.md).
+
+## License
+
+Apache-2.0. `deploy/demo/prometheus-config.yaml` is derived from the
+OpenTelemetry Demo (Apache-2.0).
