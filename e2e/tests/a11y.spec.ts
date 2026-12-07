@@ -17,8 +17,15 @@ for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto("/");
     await page.evaluate(() => localStorage.setItem("pagerlane.user", "a11y-check"));
-    const alerts = await (await request.get("/api/alerts")).json();
-    test.skip(!alerts.length, "needs a firing alert to open an incident");
+    test.slow();
+    // Against a real environment the alert may still be on its way.
+    const waitMs = ["demo", "realstack"].includes(process.env.E2E_TARGET ?? "") ? 10 * 60_000 : 20_000;
+    const deadline = Date.now() + waitMs;
+    let alerts: { fingerprint: string }[] = [];
+    while (!(alerts = await (await request.get("/api/alerts")).json()).length && Date.now() < deadline) {
+      await page.waitForTimeout(10_000);
+    }
+    expect(alerts.length, "a firing alert is needed to open an incident").toBeGreaterThan(0);
     const inc = await (await request.post("/api/incidents", {
       headers: { "X-Pagerlane-User": "a11y-check" },
       data: { fingerprint: alerts[0].fingerprint },
