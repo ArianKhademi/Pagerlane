@@ -1,0 +1,96 @@
+# Collector for the realstack environment (synthetic workload, real backends).
+# The span_metrics connector, Prometheus OTLP export and OpenSearch exporter
+# match the OpenTelemetry Demo 3.1.0 collector config, and
+# transform/conventions is the same as deploy/demo/otelcol-config-extras.yml
+# (keep the two in sync; scripts/check-conventions-sync.sh compares them).
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+connectors:
+  span_metrics:
+    exemplars:
+      enabled: true
+    metrics_flush_interval: 15s
+
+processors:
+  memory_limiter:
+    check_interval: 5s
+    limit_percentage: 80
+    spike_limit_percentage: 25
+  transform/conventions:
+    error_mode: ignore
+    trace_statements:
+      - &env_from_name 'set(resource.attributes["deployment.environment"], resource.attributes["deployment.environment.name"]) where resource.attributes["deployment.environment"] == nil and resource.attributes["deployment.environment.name"] != nil'
+      - &env_default 'set(resource.attributes["deployment.environment"], "demo") where resource.attributes["deployment.environment"] == nil'
+      - &stage_browse 'set(resource.attributes["app.stage"], "browse") where resource.attributes["app.stage"] == nil and IsMatch(resource.attributes["service.name"], "^(frontend|frontend-proxy|frontend-web|product-catalog|product-reviews|ad|recommendation|image-provider|currency)$")'
+      - &stage_cart 'set(resource.attributes["app.stage"], "cart") where resource.attributes["app.stage"] == nil and IsMatch(resource.attributes["service.name"], "^(cart|valkey-cart)$")'
+      - &stage_checkout 'set(resource.attributes["app.stage"], "checkout") where resource.attributes["app.stage"] == nil and IsMatch(resource.attributes["service.name"], "^(checkout|payment|shipping|quote|email)$")'
+      - &stage_fulfil 'set(resource.attributes["app.stage"], "fulfilment") where resource.attributes["app.stage"] == nil and IsMatch(resource.attributes["service.name"], "^(accounting|fraud-detection|kafka)$")'
+      - &stage_other 'set(resource.attributes["app.stage"], "platform") where resource.attributes["app.stage"] == nil'
+    metric_statements:
+      - *env_from_name
+      - *env_default
+      - *stage_browse
+      - *stage_cart
+      - *stage_checkout
+      - *stage_fulfil
+      - *stage_other
+      - 'set(datapoint.attributes["k8s_namespace"], resource.attributes["k8s.namespace.name"]) where resource.attributes["k8s.namespace.name"] != nil'
+      - 'set(datapoint.attributes["k8s_pod"], resource.attributes["k8s.pod.name"]) where resource.attributes["k8s.pod.name"] != nil'
+    log_statements:
+      - *env_from_name
+      - *env_default
+      - *stage_browse
+      - *stage_cart
+      - *stage_checkout
+      - *stage_fulfil
+      - *stage_other
+      # OpenSearch dynamic mapping turns dotted keys into objects, so
+      # "deployment.environment.name" (object) and "deployment.environment"
+      # (string) cannot both be indexed. The value is kept under the
+      # convention key set above. Found by the realstack run.
+      - 'delete_key(resource.attributes, "deployment.environment.name") where resource.attributes["deployment.environment"] != nil'
+
+exporters:
+  otlp_grpc/tempo:
+    endpoint: "tempo:4317"
+    tls:
+      insecure: true
+    sending_queue:
+      batch:
+  otlp_http/prometheus:
+    endpoint: "http://prometheus:9090/api/v1/otlp"
+    tls:
+      insecure: true
+    sending_queue:
+      batch:
+  opensearch:
+    logs_index: otel-logs
+    logs_index_time_format: "yyyy-MM-dd"
+    http:
+      endpoint: "http://opensearch:9200"
+      tls:
+        insecure: true
+    sending_queue:
+      batch:
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/conventions]
+      exporters: [otlp_grpc/tempo, span_metrics]
+    metrics:
+      receivers: [otlp, span_metrics]
+      processors: [memory_limiter, transform/conventions]
+      exporters: [otlp_http/prometheus]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/conventions]
+      exporters: [opensearch]
