@@ -1,0 +1,49 @@
+# Alert rules that make each injected flagd fault fire a real alert.
+# Label names follow docs/conventions.md (service_name, deployment_environment).
+groups:
+  - name: pagerlane-demo
+    interval: 15s
+    rules:
+      # paymentFailure, cartFailure, productCatalogFailure, adFailure, ...
+      # Per endpoint, so a fault on one operation (productCatalogFailure fails
+      # GetProduct for one product id) is not diluted by healthy ones.
+      - alert: ServiceHighErrorRate
+        expr: |
+          (
+            sum by (service_name, deployment_environment, span_name) (rate(traces_span_metrics_calls_total{span_kind=~"SPAN_KIND_SERVER|SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[2m]))
+            /
+            sum by (service_name, deployment_environment, span_name) (rate(traces_span_metrics_calls_total{span_kind=~"SPAN_KIND_SERVER|SPAN_KIND_CONSUMER"}[2m]))
+          ) > 0.05
+          and
+          sum by (service_name, deployment_environment, span_name) (rate(traces_span_metrics_calls_total{span_kind=~"SPAN_KIND_SERVER|SPAN_KIND_CONSUMER"}[2m])) > 0.02
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service_name }} {{ $labels.span_name }} is failing {{ $value | humanizePercentage }} of requests"
+          description: "Error ratio of server/consumer spans over 5% for 1 minute."
+
+      # adHighCpu: the ad service (Java) burns CPU.
+      - alert: ServiceHighCpu
+        expr: |
+          max by (service_name, deployment_environment) (jvm_cpu_recent_utilization_ratio{service_name="ad"}) > 0.5
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service_name }} CPU at {{ $value | humanizePercentage }}"
+          description: "JVM recent CPU utilisation over 50% for 1 minute."
+
+      # kafkaQueueProblems: the fraud-detection consumer falls behind.
+      - alert: KafkaConsumerLagHigh
+        expr: |
+          label_replace(
+            max by (group, deployment_environment) (kafka_consumer_group_lag),
+            "service_name", "$1", "group", "(.*)"
+          ) > 50
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service_name }} consumer group lag is {{ $value }} messages"
+          description: "Kafka consumer group lag over 50 messages for 1 minute."

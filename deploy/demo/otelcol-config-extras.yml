@@ -1,0 +1,75 @@
+# Pagerlane overlay for the OpenTelemetry Demo collector. Loaded last (the
+# demo's documented extras seam), so it can add exporters and processors.
+#
+# The collector merges maps but REPLACES arrays, so every pipeline array below
+# repeats the upstream entries from otelcol-config.yml,
+# otelcol-config-full.yml and otelcol-config-observability.yml (demo 3.1.0)
+# and then adds Pagerlane's.
+
+exporters:
+  otlp_grpc/tempo:
+    endpoint: "tempo:4317"
+    tls:
+      insecure: true
+    sending_queue:
+      batch:
+
+connectors:
+  span_metrics:
+    # Exemplars link every latency bucket to a trace, which is what the
+    # incident view's "Exemplars" list and click-through use.
+    exemplars:
+      enabled: true
+    metrics_flush_interval: 15s
+
+processors:
+  # docs/conventions.md: deployment.environment, app.stage, and the
+  # Prometheus labels k8s_namespace / k8s_pod.
+  transform/conventions:
+    error_mode: ignore
+    trace_statements:
+      - &env_from_name 'set(resource.attributes["deployment.environment"], resource.attributes["deployment.environment.name"]) where resource.attributes["deployment.environment"] == nil and resource.attributes["deployment.environment.name"] != nil'
+      - &env_default 'set(resource.attributes["deployment.environment"], "demo") where resource.attributes["deployment.environment"] == nil'
+      - &stage_browse 'set(resource.attributes["app.stage"], "browse") where resource.attributes["app.stage"] == nil and IsMatch(resource.attributes["service.name"], "^(frontend|frontend-proxy|frontend-web|product-catalog|product-reviews|ad|recommendation|image-provider|currency)$")'
+      - &stage_cart 'set(resource.attributes["app.stage"], "cart") where resource.attributes["app.stage"] == nil and IsMatch(resource.attributes["service.name"], "^(cart|valkey-cart)$")'
+      - &stage_checkout 'set(resource.attributes["app.stage"], "checkout") where resource.attributes["app.stage"] == nil and IsMatch(resource.attributes["service.name"], "^(checkout|payment|shipping|quote|email)$")'
+      - &stage_fulfil 'set(resource.attributes["app.stage"], "fulfilment") where resource.attributes["app.stage"] == nil and IsMatch(resource.attributes["service.name"], "^(accounting|fraud-detection|kafka)$")'
+      - &stage_other 'set(resource.attributes["app.stage"], "platform") where resource.attributes["app.stage"] == nil'
+    metric_statements:
+      - *env_from_name
+      - *env_default
+      - *stage_browse
+      - *stage_cart
+      - *stage_checkout
+      - *stage_fulfil
+      - *stage_other
+      - 'set(datapoint.attributes["k8s_namespace"], resource.attributes["k8s.namespace.name"]) where resource.attributes["k8s.namespace.name"] != nil'
+      - 'set(datapoint.attributes["k8s_pod"], resource.attributes["k8s.pod.name"]) where resource.attributes["k8s.pod.name"] != nil'
+    log_statements:
+      - *env_from_name
+      - *env_default
+      - *stage_browse
+      - *stage_cart
+      - *stage_checkout
+      - *stage_fulfil
+      - *stage_other
+      # OpenSearch dynamic mapping turns dotted keys into objects, so
+      # "deployment.environment.name" (object) and "deployment.environment"
+      # (string) cannot both be indexed. The value is kept under the
+      # convention key set above. Found by the realstack run.
+      - 'delete_key(resource.attributes, "deployment.environment.name") where resource.attributes["deployment.environment"] != nil'
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [resource_detection, memory_limiter, transform/sanitize_spans, gen_ai_normalizer, transform/redact_sensitive_data, redaction, transform/conventions]
+      exporters: [debug, otlp_grpc/jaeger, otlp_grpc/tempo, span_metrics]
+    metrics:
+      receivers: [docker_stats, http_check/frontend-proxy, host_metrics, nginx, otlp, redis, postgresql, prometheus/ad, span_metrics, kafkametrics]
+      processors: [resource_detection, memory_limiter, transform/conventions]
+      exporters: [debug, otlp_http/prometheus]
+    logs:
+      receivers: [otlp]
+      processors: [resource_detection, memory_limiter, transform/sanitize_logs, transform/conventions]
+      exporters: [debug, opensearch]
