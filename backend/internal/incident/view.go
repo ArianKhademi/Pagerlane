@@ -59,6 +59,7 @@ type View struct {
 	Endpoints   []Endpoint             `json:"endpoints"`
 	Affected    []AffectedService      `json:"affected_services"`
 	Changes     []store.Change         `json:"changes"`
+	Lead        Lead                   `json:"lead"`
 	LogGroups   []LogGroup             `json:"log_groups"`
 	Traces      []ds.TraceSummary      `json:"traces"`
 	Exemplars   []ds.Exemplar          `json:"exemplars"`
@@ -333,6 +334,8 @@ func (a *Analyzer) Build(ctx context.Context, id int64) (*View, error) {
 		set(func() { v.Roles, v.Timeline = roles, tl })
 	})
 	wg.Wait()
+	// After the traces: a change on a dependency they show counts.
+	v.Lead = LeadChange(v.Changes, svc, v.Affected, w.AnomalyStart, a.Cfg.ChangeLeadWindow)
 	v.GeneratedAt = now
 	v.DurationMs = time.Since(began).Milliseconds()
 	return v, nil

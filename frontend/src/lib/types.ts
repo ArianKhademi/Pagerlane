@@ -109,6 +109,8 @@ export type IncidentView = {
   endpoints: Endpoint[] | null;
   affected_services: AffectedService[] | null;
   changes: Change[] | null;
+  /** The related change just before the anomaly, or a note saying there was none. */
+  lead?: { change?: Change | null; note: string; window: string };
   log_groups: LogGroup[] | null;
   traces: TraceSummary[] | null;
   exemplars: Exemplar[] | null;
