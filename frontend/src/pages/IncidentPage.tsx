@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { activeStudy, api, ApiError } from "../lib/api";
 import { useIncidentEvents, useLoad, useNow, useShortcuts, useUser, type LiveEvent } from "../lib/hooks";
@@ -174,15 +174,10 @@ export function IncidentPage({ meta }: { meta?: Meta }) {
     { key: "Escape", handler: () => setFocus(null) },
   ]);
 
-  const topChange = useMemo(() => {
-    const ch = v?.changes ?? [];
-    // The latest change at or shortly before the anomaly start is the lead.
-    // Changes after it (often the mitigation itself) are not "just before".
-    if (!v) return undefined;
-    const start = new Date(v.window.anomaly_start).getTime();
-    const before = ch.filter((c) => new Date(c.at).getTime() <= start + 60000);
-    return before[before.length - 1];
-  }, [v]);
+  // The backend picks the lead: only a change on this service or a
+  // dependency in its failing traces, shortly before the anomaly. It never
+  // falls back to an unrelated change.
+  const topChange = v?.lead?.change ?? undefined;
 
   const submitRootCause = async () => {
     setRcErr(undefined);
@@ -271,7 +266,7 @@ export function IncidentPage({ meta }: { meta?: Meta }) {
                 <span className="muted">{w.anomaly_source === "metric" ? `Start found where the error ratio crossed ${pct(w.threshold)} (baseline ${pct(w.baseline)}).` : "No clear start in the error ratio; using the alert start minus the rule's rate window."}</span>
               </p>
               {v.alert_signal && (v.alert_signal.points ?? []).length > 0 && <p className="mt-1"><strong>Alert signal:</strong> <span className="num">{sigFmt((v.alert_signal.points ?? [])[(v.alert_signal.points ?? []).length - 1].v)}</span> now, fires when {v.alert_signal.op} <span className="num">{sigFmt(v.alert_signal.threshold)}</span> (chart under System state).</p>}
-              <p className="mt-1"><strong>Change just before:</strong> {topChange ? <span>{topChange.summary} <span className="muted">({dateTime(topChange.at)})</span></span> : <span className="muted">no flag flips or deploys recorded in the 2 hours before the anomaly.</span>}</p>
+              <p className="mt-1" data-testid="lead-change"><strong>Change just before:</strong> {topChange ? <span>{topChange.summary} <span className="muted">({dateTime(topChange.at)}{topChange.service_name ? `, ${topChange.service_name}` : ""})</span></span> : <span>{v.lead?.note ?? "No flag flip or deploy before the anomaly."}</span>}</p>
               <p className="mt-1"><strong>Top error log:</strong> {v.log_groups?.[0] ? <span className="mono text-xs">{v.log_groups[0].count}× {v.log_groups[0].pattern}</span> : <span className="muted">none in the anomaly window.</span>}</p>
             </div>
           </section>

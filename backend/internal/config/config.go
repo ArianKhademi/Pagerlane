@@ -58,6 +58,9 @@ type Analysis struct {
 	// least two samples of the slowest metric export interval.
 	MinRateRange time.Duration `yaml:"min_rate_range"`
 	LogLimit     int           `yaml:"log_limit"`
+	// ChangeLeadWindow is how long before the anomaly a flag flip or deploy
+	// may be and still be offered as "Change just before".
+	ChangeLeadWindow time.Duration `yaml:"change_lead_window"`
 }
 
 // FlagsConfig configures the feature flag provider.
@@ -154,6 +157,9 @@ func (c *Config) Defaults() {
 	}
 	if a.LogLimit == 0 {
 		a.LogLimit = 500
+	}
+	if a.ChangeLeadWindow == 0 {
+		a.ChangeLeadWindow = 30 * time.Minute
 	}
 	if c.Flags.PollInterval == 0 {
 		c.Flags.PollInterval = 10 * time.Second
