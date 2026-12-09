@@ -20,9 +20,6 @@ datasources:
   - name: opensearch
     type: opensearch
     url: http://localhost:19200
-  - name: signalyard        # stub until Signalyard's unified query API exists
-    type: signalyard
-    url: http://signalyard:8080
 
 routing:
   metrics: prometheus

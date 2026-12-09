@@ -1,6 +1,6 @@
 // Package datasource defines the adapter interfaces Pagerlane reads through.
-// Each backend (Prometheus, Alertmanager, Tempo, Jaeger, OpenSearch, and the
-// Signalyard stub) implements one or more of the signal interfaces. Which
+// Each backend (Prometheus, Alertmanager, Tempo, Jaeger, OpenSearch, Loki and
+// Signalyard's query API) implements one or more of the signal interfaces. Which
 // adapter serves which signal is decided by configuration only.
 package datasource
 
@@ -10,8 +10,9 @@ import (
 	"time"
 )
 
-// ErrNotImplemented is returned by adapters that accept a signal in config but
-// cannot serve it yet (for example the Signalyard stub).
+// ErrNotImplemented is returned by an adapter for an operation its backend
+// does not offer (for example creating a silence where there is no
+// Alertmanager).
 var ErrNotImplemented = errors.New("datasource: not implemented by this adapter")
 
 // Signal names a kind of telemetry.

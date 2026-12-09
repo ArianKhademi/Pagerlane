@@ -1,8 +1,6 @@
 package datasource_test
 
 import (
-	"context"
-	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -77,27 +75,5 @@ func TestSwapBackendsByConfigOnly(t *testing.T) {
 	}
 	if r.Traces().Type() != "jaeger" || r.Metrics().Name() != "rigforge-metrics" {
 		t.Fatalf("routing not applied: traces=%s metrics=%s", r.Traces().Type(), r.Metrics().Name())
-	}
-}
-
-func TestSignalyardStubServesEverySignalButReturnsNotImplemented(t *testing.T) {
-	cfgs := []ds.Config{{Name: "sy", Type: "signalyard", URL: "http://signalyard"}}
-	all := map[ds.Signal]string{ds.SignalMetrics: "sy", ds.SignalAlerts: "sy", ds.SignalTraces: "sy", ds.SignalLogs: "sy"}
-	r, err := ds.Build(cfgs, all, http.DefaultClient)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx := context.Background()
-	if _, err := r.Metrics().Query(ctx, "up", testTime); !errors.Is(err, ds.ErrNotImplemented) {
-		t.Errorf("metrics err = %v", err)
-	}
-	if _, err := r.Alerts().Alerts(ctx, nil, false); !errors.Is(err, ds.ErrNotImplemented) {
-		t.Errorf("alerts err = %v", err)
-	}
-	if _, err := r.Traces().GetTrace(ctx, "x"); !errors.Is(err, ds.ErrNotImplemented) {
-		t.Errorf("traces err = %v", err)
-	}
-	if _, err := r.Logs().SearchLogs(ctx, ds.LogQuery{}); !errors.Is(err, ds.ErrNotImplemented) {
-		t.Errorf("logs err = %v", err)
 	}
 }
