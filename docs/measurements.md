@@ -245,3 +245,42 @@ earlier version of the script that matched the word "error" anywhere on
 the page (it matched Loki's level legend); the screenshots show no error.
 The demo's Grafana gives anonymous users the Admin role (its own
 grafana.ini), Rigforge's the Viewer role with Explore.
+
+### Docker lock windows for the results above (checked 2026-12-09)
+
+The VM is shared with Signalyard and Rigforge (CLAUDE.md). Each result
+above was taken while `~/.docker-vm.lock` said `pagerlane`, as the earlier
+run's own commands and its lock guard's log show. Those locks were written
+by hand, not with the shared script, but in each case the file was checked
+to be absent first, and neither Signalyard's nor Rigforge's logs show a lock
+of theirs before 16:50Z.
+
+| Lock held (UTC) | Results |
+|---|---|
+| 06:31:17 – 06:59:11 | Signalyard paymentFailure 50% (flip 06:52:53, 81.4 s); R1 Redis restart (flip 06:57:47, 5.3 s); Rigforge Grafana check, healthy (06:57:37) |
+| 16:04:43 – 16:42:28 | R2 (flip 16:05:18, 94.7 s); Rigforge Grafana check during R2 (16:09:28); R3 (flip 16:09:32, 610.3 s); demo Grafana check, healthy (16:29:20); S1 re-run (flip 16:36:43, 180.1 s); demo Grafana check during S1 (16:40:52) |
+
+From 06:59:11 to 16:04:43 Pagerlane's Rigforge setup (Rigforge's compose
+stack, `pagerlane-rigforge-grafana` and the job trickle) kept running with
+no lock. No result above comes from that window, and the Signalyard and
+Rigforge session logs show no lock of theirs in it. Between 16:55 and 17:38 the earlier run only polled
+`docker ps`; it measured nothing.
+
+### Rigforge Grafana role re-check (17:43Z)
+
+`scripts/rigforge-grafana.sh up` (Pagerlane sets the role, not Rigforge's
+repo), then `node scripts/grafana_baseline_check.mjs
+deploy/rigforge/grafana-check.json docs/img/grafana-baseline/rigforge-recheck`,
+under Pagerlane's lock:
+
+| Check | Result |
+|---|---|
+| Anonymous visitor | Grafana 13.0.14, `role: Viewer`, `signedIn: false`, `anonymousEnabled: true`, Explore opens with no login wall |
+| Prometheus, Tempo, Loki | HTTP 400: `lookup prometheus/tempo/loki ... no such host`. Rigforge's compose stack was stopped, and starting it was out of scope for this check |
+| Alertmanager | HTTP 502, no alerts (same reason) |
+
+So the role is confirmed, but the data-source rows are not a baseline. The
+healthy and R2 rows above remain the data-source results. The demo's
+Grafana role re-check was not run: the demo was started (17:43:48Z) and
+brought down again (17:45:42Z) before its check, when re-runs were put on
+hold. Source: `docs/img/grafana-baseline/rigforge-recheck/check.json`.
