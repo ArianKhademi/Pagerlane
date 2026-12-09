@@ -67,6 +67,28 @@ services:
     volumes:
       - ${PAGERLANE_ROOT}/deploy/demo/grafana-datasources.yaml:/etc/grafana/provisioning/datasources/pagerlane.yaml:ro
 
+  # The demo caps these Go services at 20M with GOMEMLIMIT=16MiB. On the
+  # 2026-12-09 re-check (every flag off) both were OOM-killed over and over
+  # (product-catalog 21 restarts, checkout 10 in ~7 minutes), so the frontend
+  # failed and six error-rate alerts fired on a "healthy" system. 64M with
+  # GOMEMLIMIT just under it; the peaks measured with these limits are in
+  # docs/measurements.md.
+  product-catalog:
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    environment:
+      - "GOMEMLIMIT=48MiB"
+
+  checkout:
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    environment:
+      - "GOMEMLIMIT=48MiB"
+
   otel-collector:
     depends_on:
       tempo:
