@@ -13,6 +13,8 @@ type Props = {
   anomalyStart: string;
   anomalyEnd: string;
   baseline?: number | null;
+  /** Label of the dashed reference line; "Baseline" unless set. */
+  baselineLabel?: string;
   selected?: { start: Date; end: Date } | null;
   onSelect?: (t: Date) => void;
 };
@@ -32,7 +34,7 @@ function niceMax(v: number): number {
 // as a labelled band, the baseline as a dashed reference line, a crosshair
 // tooltip, and click-to-focus on the nearest point. A table view carries the
 // same data for screen readers and keyboard users.
-export function LineChart({ id, tickFmt, title, points, fmt, start, end, anomalyStart, anomalyEnd, baseline, selected, onSelect }: Props) {
+export function LineChart({ id, tickFmt, title, points, fmt, start, end, anomalyStart, anomalyEnd, baseline, baselineLabel = "Baseline", selected, onSelect }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(600);
   const [hover, setHover] = useState<number | null>(null);
@@ -154,7 +156,7 @@ export function LineChart({ id, tickFmt, title, points, fmt, start, end, anomaly
             {baseline != null && Number.isFinite(baseline) && (
               <g>
                 <line x1={PAD.left} x2={PAD.left + iw} y1={y(baseline)} y2={y(baseline)} stroke="var(--ink-2)" strokeWidth={1} strokeDasharray="5 4" />
-                <text x={PAD.left + 4} y={y(baseline) - 4} textAnchor="start" fontSize={11} fill="var(--ink-2)">Baseline {fmt(baseline)}</text>
+                <text x={PAD.left + 4} y={y(baseline) - 4} textAnchor="start" fontSize={11} fill="var(--ink-2)">{baselineLabel} {fmt(baseline)}</text>
               </g>
             )}
             <line x1={PAD.left} x2={PAD.left + iw} y1={PAD.top + ih} y2={PAD.top + ih} stroke="var(--axis)" />

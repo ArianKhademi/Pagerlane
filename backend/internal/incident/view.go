@@ -52,7 +52,10 @@ type View struct {
 	Series      map[string][]ds.Point `json:"series"`
 	// Scope is the endpoint (span_name) the headline tiles and charts are
 	// limited to, from the alert's labels; empty means the whole service.
-	Scope       string                 `json:"scope,omitempty"`
+	Scope string `json:"scope,omitempty"`
+	// AlertSignal is the alert rule's own series, when its expression is a
+	// simple threshold.
+	AlertSignal *AlertSignal           `json:"alert_signal,omitempty"`
 	Endpoints   []Endpoint             `json:"endpoints"`
 	Affected    []AffectedService      `json:"affected_services"`
 	Changes     []store.Change         `json:"changes"`
@@ -74,6 +77,8 @@ type Analyzer struct {
 	Queries  config.Queries
 	Cfg      config.Analysis
 	Now      func() time.Time
+
+	exprs sync.Map // incident ID -> alert rule expression
 }
 
 func (a *Analyzer) rng(d time.Duration) time.Duration {
@@ -234,6 +239,10 @@ func (a *Analyzer) Build(ctx context.Context, id int64) (*View, error) {
 				v.LatencyP95 = compare(v.Series["latency_p95"], w, baseEnd, exclude)
 				v.RequestRate = compare(v.Series["request_rate"], w, baseEnd, exclude)
 			})
+		})
+		run(func() {
+			sig := a.alertSignal(ctx, m, in.ID, in.AlertFingerprint, w.Start, w.End, w.Step)
+			set(func() { v.AlertSignal = sig })
 		})
 		run(func() {
 			eps, err := a.endpoints(ctx, m, svc, w.AnomalyEnd, a.rng(anomRange), baseEnd, a.rng(baseRange))

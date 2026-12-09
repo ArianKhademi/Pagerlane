@@ -27,16 +27,23 @@ groups:
           summary: "{{ $labels.service_name }} {{ $labels.span_name }} is failing {{ $value | humanizePercentage }} of requests"
           description: "Error ratio of server/consumer spans over 5% for 1 minute."
 
-      # adHighCpu: the ad service (Java) burns CPU.
+      # adHighCpu: the ad service (Java) burns CPU. The ad service exports no
+      # JVM CPU metric on demo 3.1.0 (jvm_cpu_recent_utilization_ratio has no
+      # series), so this uses the collector's docker_stats receiver: CPU cores
+      # used by the ad container. Measured on the full demo: ~0.01 cores at
+      # baseline, ~4.0 with adHighCpu on.
       - alert: ServiceHighCpu
         expr: |
-          max by (service_name, deployment_environment) (jvm_cpu_recent_utilization_ratio{service_name="ad"}) > 0.5
+          label_replace(
+            max by (container_name, deployment_environment) (rate(container_cpu_usage_nanoseconds_total{container_name="ad"}[1m])) / 1e9,
+            "service_name", "$1", "container_name", "(.*)"
+          ) > 0.5
         for: 1m
         labels:
           severity: warning
         annotations:
-          summary: "{{ $labels.service_name }} CPU at {{ $value | humanizePercentage }}"
-          description: "JVM recent CPU utilisation over 50% for 1 minute."
+          summary: "{{ $labels.service_name }} is using {{ $value | printf \"%.1f\" }} CPU cores"
+          description: "The ad container used more than 0.5 CPU cores for 1 minute."
 
       # kafkaQueueProblems: the fraud-detection consumer falls behind.
       # The collector's kafkametrics receiver reaches Prometheus over OTLP as
