@@ -64,7 +64,7 @@ func ParseFlags(raw map[string]any) []Flag {
 		m, _ := v.(map[string]any)
 		f := Flag{Key: k}
 		f.Description, _ = m["description"].(string)
-		f.DefaultVariant, _ = m["defaultVariant"].(string)
+		f.DefaultVariant = currentVariant(m)
 		f.State, _ = m["state"].(string)
 		if vars, ok := m["variants"].(map[string]any); ok {
 			for name := range vars {
@@ -78,6 +78,34 @@ func ParseFlags(raw map[string]any) []Flag {
 	return out
 }
 
+// targetingBranch returns the "if" array of a flag whose targeting is a
+// single [condition, matched, unmatched] rule, the shape flagd-ui edits.
+func targetingBranch(m map[string]any) ([]any, bool) {
+	t, _ := m["targeting"].(map[string]any)
+	branch, ok := t["if"].([]any)
+	if !ok || len(branch) != 3 {
+		return nil, false
+	}
+	if _, ok := branch[1].(string); !ok {
+		return nil, false
+	}
+	return branch, true
+}
+
+// currentVariant is the variant flagd-ui shows and edits for a flag: the
+// matched branch of a [condition, matched, unmatched] targeting rule, or
+// defaultVariant when there is no such rule. In the OpenTelemetry Demo 3.1.0
+// productCatalogFailure has targeting ["product_id == OLJCESPC7Z", "off",
+// "off"], so changing defaultVariant has no effect; flagd-ui sets the
+// matched branch instead.
+func currentVariant(m map[string]any) string {
+	if b, ok := targetingBranch(m); ok {
+		return b[1].(string)
+	}
+	v, _ := m["defaultVariant"].(string)
+	return v
+}
+
 // List implements Provider.
 func (f *FlagdUI) List(ctx context.Context) ([]Flag, error) {
 	raw, err := f.readRaw(ctx)
@@ -88,8 +116,9 @@ func (f *FlagdUI) List(ctx context.Context) ([]Flag, error) {
 }
 
 // SetDefaultVariant implements Provider. It reads the whole flag document,
-// changes one flag's defaultVariant and writes the document back, which is
-// what flagd-ui's own dashboard does.
+// changes one flag's variant the way flagd-ui's own dashboard does (the
+// matched targeting branch if the flag has one, else defaultVariant) and
+// writes the document back.
 func (f *FlagdUI) SetDefaultVariant(ctx context.Context, key, variant string) error {
 	raw, err := f.readRaw(ctx)
 	if err != nil {
@@ -103,7 +132,11 @@ func (f *FlagdUI) SetDefaultVariant(ctx context.Context, key, variant string) er
 	if _, ok := vars[variant]; !ok {
 		return fmt.Errorf("flagd-ui: flag %q has no variant %q", key, variant)
 	}
-	m["defaultVariant"] = variant
+	if b, ok := targetingBranch(m); ok {
+		b[1] = variant
+	} else {
+		m["defaultVariant"] = variant
+	}
 	body, _ := json.Marshal(map[string]any{"data": map[string]any{"flags": raw}})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(f.URL, "/")+"/api/write", bytes.NewReader(body))
 	if err != nil {
