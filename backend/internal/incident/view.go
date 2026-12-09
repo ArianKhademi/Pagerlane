@@ -288,7 +288,7 @@ func (a *Analyzer) Build(ctx context.Context, id int64) (*View, error) {
 			set(func() {
 				v.LogGroups = groups
 				v.Sections["logs"] = sectionFromErr(err, len(groups) == 0,
-					"No ERROR or FATAL logs from this service in the anomaly window. Widen the window or check the affected services.")
+					"No WARN, ERROR or FATAL logs from this service in the anomaly window. Widen the window or check the affected services.")
 			})
 		})
 	}
@@ -428,7 +428,7 @@ func (a *Analyzer) Focus(ctx context.Context, svc string, start, end time.Time) 
 			g := GroupLogs(recs, 10)
 			mu.Lock()
 			r.LogGroups = g
-			r.Sections["logs"] = sectionFromErr(err, len(g) == 0, "No ERROR or FATAL logs in this window.")
+			r.Sections["logs"] = sectionFromErr(err, len(g) == 0, "No WARN, ERROR or FATAL logs in this window.")
 			mu.Unlock()
 		}()
 	}
