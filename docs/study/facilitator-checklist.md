@@ -52,6 +52,8 @@ below are from the runs in docs/measurements.md on one Mac (Docker VM
       error-trace search can be 0 rows on a healthy demo; that is fine.)
 - [ ] Reset and confirm a clean slate in the running environment:
   - Demo: `scripts/scenarios/reset.sh` until it prints `clear: no firing alerts`.
+    It also resolves incidents left open by an earlier run; turning the flags
+    off alone does not, and a new S1 alert would join the old incident.
   - Rigforge: `scripts/scenarios/rigforge.py reset`, then wait until
     Pagerlane's Alerts page (:8089) is empty. `RigforgeDeadLetters` stays
     firing up to 15 minutes after the last dead letter, `RigforgeRedisRestarted`
