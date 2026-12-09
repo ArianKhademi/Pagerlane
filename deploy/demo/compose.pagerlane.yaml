@@ -1,0 +1,158 @@
+# Pagerlane overlay for the OpenTelemetry Demo (3.1.0). Used by
+# scripts/demo-up.sh, which sets PAGERLANE_ROOT to this repository.
+#
+#   docker compose -f compose.yaml -f compose.full.yaml -f compose.observability.yaml \
+#     -f $PAGERLANE_ROOT/deploy/demo/compose.pagerlane.yaml up -d
+
+services:
+  # Traces also go to Tempo (Pagerlane's default trace source).
+  tempo:
+    image: grafana/tempo:2.8.2
+    container_name: tempo
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ${PAGERLANE_ROOT}/deploy/demo/tempo.yaml:/etc/tempo.yaml:ro
+    ports:
+      - "3200:3200"
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    restart: unless-stopped
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    container_name: alertmanager
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml", "--storage.path=/alertmanager"]
+    volumes:
+      - ${PAGERLANE_ROOT}/deploy/demo/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports:
+      - "9093:9093"
+    deploy:
+      resources:
+        limits:
+          memory: 100M
+    restart: unless-stopped
+
+  # Prometheus: Pagerlane's config (conventions labels, rules, Alertmanager).
+  prometheus:
+    volumes:
+      - ${PAGERLANE_ROOT}/deploy/demo/prometheus-config.yaml:/etc/prometheus/prometheus-config.yaml:ro
+      - ${PAGERLANE_ROOT}/deploy/demo/rules:/etc/prometheus/rules:ro
+    depends_on:
+      - alertmanager
+    deploy:
+      resources:
+        limits:
+          memory: 400M
+
+  # Study baseline: Grafana also gets Tempo and Alertmanager data sources.
+  # The demo caps Grafana at 175M. On the full demo run, opening Alerting
+  # pushed it to the cap and it spun at ~8 CPU cores with every API call
+  # timing out, which would end a Grafana-condition study task. At 512M it
+  # sat at 500 MiB after two Alerting page loads; 1G (GOMEMLIMIT just under
+  # it) leaves headroom.
+  grafana:
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    environment:
+      - "GF_INSTALL_PLUGINS=grafana-opensearch-datasource"
+      - "GOMEMLIMIT=900MiB"
+      # Study baseline: anonymous visitors get the same role as in Rigforge's
+      # Grafana, Viewer with Explore (the demo's grafana.ini says Admin).
+      - "GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer"
+      - "GF_USERS_VIEWERS_CAN_EDIT=true"
+    volumes:
+      - ${PAGERLANE_ROOT}/deploy/demo/grafana-datasources.yaml:/etc/grafana/provisioning/datasources/pagerlane.yaml:ro
+
+  # The demo caps these Go services at 20M with GOMEMLIMIT=16MiB. On the
+  # 2026-12-09 re-check (every flag off) both were OOM-killed over and over
+  # (product-catalog 21 restarts, checkout 10 in ~7 minutes), so the frontend
+  # failed and six error-rate alerts fired on a "healthy" system. 64M with
+  # GOMEMLIMIT just under it; the peaks measured with these limits are in
+  # docs/measurements.md.
+  product-catalog:
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    environment:
+      - "GOMEMLIMIT=48MiB"
+
+  checkout:
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    environment:
+      - "GOMEMLIMIT=48MiB"
+
+  # flagd: 75M with GOMEMLIMIT=60MiB. In a 15-minute all-flags-off run its
+  # memory grew to 60.8 MiB, it spun at ~5-6 CPU cores (GC at the soft limit)
+  # and from 18:45Z callers cancelled ResolveBoolean: 61% errors and a
+  # ServiceHighErrorRate alert on flagd with nothing injected.
+  flagd:
+    deploy:
+      resources:
+        limits:
+          memory: 160M
+    environment:
+      - "GOMEMLIMIT=128MiB"
+
+  # payment (the S1 service) peaked at 132.4 MiB of its 140M in the same run.
+  payment:
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  otel-collector:
+    depends_on:
+      tempo:
+        condition: service_started
+
+  pagerlane-db:
+    image: postgres:16-alpine
+    container_name: pagerlane-db
+    environment:
+      POSTGRES_USER: pagerlane
+      POSTGRES_PASSWORD: pagerlane
+      POSTGRES_DB: pagerlane
+    volumes:
+      - pagerlane-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pagerlane"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  pagerlane:
+    build:
+      context: ${PAGERLANE_ROOT}
+    image: pagerlane:local
+    container_name: pagerlane
+    environment:
+      DATABASE_URL: postgres://pagerlane:pagerlane@pagerlane-db:5432/pagerlane?sslmode=disable
+      PAGERLANE_ACTION_SECRET: ${PAGERLANE_ACTION_SECRET:-demo-only-change-me}
+      # Dogfooding: Pagerlane's own traces and metrics go to the demo collector.
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_EXPORTER_OTLP_INSECURE: "true"
+    volumes:
+      - ${PAGERLANE_ROOT}/deploy/pagerlane.yaml:/etc/pagerlane/pagerlane.yaml:ro
+    ports:
+      - "8088:8088"
+    depends_on:
+      pagerlane-db:
+        condition: service_healthy
+      prometheus:
+        condition: service_started
+      alertmanager:
+        condition: service_started
+      tempo:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  pagerlane-db:

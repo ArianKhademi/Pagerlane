@@ -1,0 +1,163 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go vet and tests (with Postgres)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: pagerlane
+          POSTGRES_PASSWORD: pagerlane
+          POSTGRES_DB: pagerlane_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U pagerlane" --health-interval 5s --health-retries 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - run: go vet ./...
+      - name: go test
+        env:
+          PAGERLANE_TEST_DATABASE_URL: postgres://pagerlane:pagerlane@localhost:5432/pagerlane_test?sslmode=disable
+        run: go test -count=1 ./...
+
+  frontend:
+    name: Frontend typecheck, build, contrast
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm run check:contrast
+
+  study-script:
+    name: Study analysis script tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest scripts/test_analyze_study.py -v
+
+  e2e-fakestack:
+    name: E2E (Playwright) against the fakestack test double
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the app
+        run: |
+          (cd frontend && npm ci && npm run build)
+          (cd backend && go build -o ../.bin/pagerlane ./cmd/pagerlane && go build -o ../.bin/fakestack ./cmd/fakestack)
+      - name: Start fakestack and Pagerlane
+        run: |
+          .bin/fakestack > fakestack.log 2>&1 &
+          PAGERLANE_ACTION_SECRET=ci .bin/pagerlane -store memory -config deploy/pagerlane.fakestack.yaml -static frontend/dist > pagerlane.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf localhost:8088/readyz && break; sleep 1; done
+      - name: Playwright
+        working-directory: e2e
+        env:
+          E2E_TARGET: fakestack
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test --trace off
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-fakestack
+          path: |
+            e2e/results/
+            pagerlane.log
+            fakestack.log
+
+  realstack:
+    name: Adapters and E2E against real backends (synthetic workload)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Start Prometheus, Alertmanager, Tempo, OpenSearch, collector, Postgres
+        run: docker compose -f deploy/realstack/compose.yaml up -d --wait
+      - name: Build
+        run: |
+          (cd frontend && npm ci && npm run build)
+          (cd backend && go build -o ../.bin/pagerlane ./cmd/pagerlane && go build -o ../.bin/synthload ./cmd/synthload)
+      - name: Start synthload (paymentFailure=50% after 3 minutes) and Pagerlane
+        run: |
+          .bin/synthload -inject-after 3m > synthload.log 2>&1 &
+          DATABASE_URL='postgres://pagerlane:pagerlane@localhost:5432/pagerlane?sslmode=disable' PAGERLANE_ACTION_SECRET=ci \
+            .bin/pagerlane -config deploy/pagerlane.realstack.yaml -static frontend/dist > pagerlane.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf localhost:8088/readyz && break; sleep 1; done
+      - name: Adapter tests against the real backends
+        working-directory: backend
+        env:
+          PAGERLANE_REALSTACK: "1"
+          REALSTACK_ALERT_WAIT: 8m
+        run: go test -count=1 -v -timeout 15m ./internal/datasource/realstack/
+      - name: Playwright
+        working-directory: e2e
+        env:
+          E2E_TARGET: realstack
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test --trace off
+      - if: always()
+        name: Collect logs
+        run: |
+          docker compose -f deploy/realstack/compose.yaml logs --no-color > realstack-containers.log 2>&1 || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: realstack
+          path: |
+            e2e/results/
+            pagerlane.log
+            synthload.log
+            realstack-containers.log

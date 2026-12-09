@@ -1,0 +1,34 @@
+{
+  "flag": "kafkaQueueProblems",
+  "variant": "on",
+  "expected_alert": "KafkaConsumerLagHigh",
+  "service": "fraud-detection",
+  "flip": "2026-12-09T01:48:26.873773+00:00",
+  "alerts_before": [],
+  "all_alerts_seen": [
+    {
+      "labels": {
+        "alertname": "KafkaConsumerLagHigh",
+        "deployment_environment": "demo",
+        "group": "fraud-detection",
+        "service_name": "fraud-detection",
+        "severity": "warning"
+      },
+      "startsAt": "2026-12-09T01:49:43.287Z",
+      "first_seen": "2026-12-09T01:49:46.987030+00:00"
+    }
+  ],
+  "match": {
+    "labels": {
+      "alertname": "KafkaConsumerLagHigh",
+      "deployment_environment": "demo",
+      "group": "fraud-detection",
+      "service_name": "fraud-detection",
+      "severity": "warning"
+    },
+    "startsAt": "2026-12-09T01:49:43.287Z",
+    "first_seen": "2026-12-09T01:49:46.987030+00:00"
+  },
+  "flip_to_startsAt_s": 76.4,
+  "flip_to_first_seen_s": 80.1
+}

@@ -1,0 +1,13 @@
+{
+  "grafana": "http://localhost:8080/grafana",
+  "range": "now-1h",
+  "alertmanager_uid": "pagerlane-alertmanager",
+  "alertmanager_name": "Alertmanager",
+  "checks": [
+    {"uid": "webstore-metrics", "type": "prometheus", "query": {"expr": "sum by (service_name) (rate(traces_span_metrics_calls_total{status_code=\"STATUS_CODE_ERROR\"}[2m]))", "range": true}},
+    {"name": "tempo-payment", "uid": "pagerlane-tempo", "type": "tempo", "query": {"queryType": "traceql", "query": "{ resource.service.name = \"payment\" }", "limit": 20}},
+    {"name": "tempo-payment-errors", "uid": "pagerlane-tempo", "type": "tempo", "query": {"queryType": "traceql", "query": "{ resource.service.name = \"payment\" && status = error }", "limit": 20}},
+    {"uid": "webstore-traces", "type": "jaeger", "query": {"queryType": "search", "service": "payment"}},
+    {"uid": "webstore-logs", "type": "grafana-opensearch-datasource", "query": {"queryType": "lucene", "luceneQueryType": "Logs", "query": "severity.text:ERROR", "metrics": [{"id": "1", "type": "logs"}], "bucketAggs": [], "timeField": "observedTimestamp"}}
+  ]
+}

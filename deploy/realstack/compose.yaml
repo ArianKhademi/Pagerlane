@@ -1,0 +1,80 @@
+# realstack: the real backends Pagerlane reads (Prometheus, Alertmanager,
+# Tempo, OpenSearch) behind an OpenTelemetry Collector, fed by the synthetic
+# workload in backend/cmd/synthload instead of the full OpenTelemetry Demo.
+# It runs anywhere the official images can be pulled (CI, a laptop, a cloud
+# sandbox) and checks the pipeline and Pagerlane against real APIs.
+#
+#   REGISTRY=mirror.gcr.io/ docker compose -f deploy/realstack/compose.yaml up -d
+#
+# Image versions match the OpenTelemetry Demo 3.1.0 where it pins them.
+
+name: pagerlane-realstack
+
+services:
+  otel-collector:
+    image: ${REGISTRY:-}otel/opentelemetry-collector-contrib:0.159.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./otelcol.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+    depends_on:
+      tempo: {condition: service_started}
+      prometheus: {condition: service_started}
+      opensearch: {condition: service_healthy}
+    restart: unless-stopped
+
+  tempo:
+    image: ${REGISTRY:-}grafana/tempo:2.8.2
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - ../demo/tempo.yaml:/etc/tempo.yaml:ro
+    ports:
+      - "3200:3200"
+
+  prometheus:
+    image: ${REGISTRY:-}prom/prometheus:v3.13.1
+    command:
+      - --config.file=/etc/prometheus/prometheus-config.yaml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-lifecycle
+      - --web.enable-otlp-receiver
+      - --enable-feature=exemplar-storage
+    volumes:
+      - ../demo/prometheus-config.yaml:/etc/prometheus/prometheus-config.yaml:ro
+      - ../demo/rules:/etc/prometheus/rules:ro
+    ports:
+      - "9090:9090"
+    depends_on: [alertmanager]
+
+  alertmanager:
+    image: ${REGISTRY:-}prom/alertmanager:v0.28.1
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml", "--storage.path=/alertmanager"]
+    volumes:
+      - ../demo/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports:
+      - "9093:9093"
+
+  opensearch:
+    image: ${REGISTRY:-}opensearchproject/opensearch:3.7.0
+    environment:
+      - discovery.type=single-node
+      - OPENSEARCH_JAVA_OPTS=-Xms400m -Xmx400m
+      - DISABLE_INSTALL_DEMO_CONFIG=true
+      - DISABLE_SECURITY_PLUGIN=true
+    ports:
+      - "9200:9200"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health || exit 1"]
+      interval: 5s
+      retries: 60
+
+  pagerlane-db:
+    image: ${REGISTRY:-}postgres:16-alpine
+    environment:
+      POSTGRES_USER: pagerlane
+      POSTGRES_PASSWORD: pagerlane
+      POSTGRES_DB: pagerlane
+    ports:
+      - "5432:5432"

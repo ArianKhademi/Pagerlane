@@ -1,0 +1,10 @@
+# Alertmanager for the Pagerlane demo. Pagerlane reads alerts and creates
+# silences through the v2 API; notifications go nowhere in the demo.
+route:
+  receiver: "null"
+  group_by: [alertname, service_name]
+  group_wait: 10s
+  group_interval: 30s
+  repeat_interval: 4h
+receivers:
+  - name: "null"

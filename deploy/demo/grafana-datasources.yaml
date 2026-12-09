@@ -1,0 +1,21 @@
+# Extra Grafana data sources for the study baseline, so Grafana-only
+# participants see the same data Pagerlane reads: Tempo traces and the
+# Alertmanager alerts (in Grafana's Alerting UI). The demo's own Prometheus,
+# Jaeger and OpenSearch data sources stay as they are.
+apiVersion: 1
+datasources:
+  - name: Tempo
+    uid: pagerlane-tempo
+    type: tempo
+    access: proxy
+    url: http://tempo:3200
+    editable: false
+  - name: Alertmanager
+    uid: pagerlane-alertmanager
+    type: alertmanager
+    access: proxy
+    url: http://alertmanager:9093
+    jsonData:
+      implementation: prometheus
+      handleGrafanaManagedAlerts: false
+    editable: false
