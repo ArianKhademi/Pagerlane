@@ -104,6 +104,7 @@ export type IncidentView = {
   latency_p95_ms: Metric;
   request_rate: Metric;
   series: Record<string, Point[] | null>;
+  scope?: string;
   endpoints: Endpoint[] | null;
   affected_services: AffectedService[] | null;
   changes: Change[] | null;
