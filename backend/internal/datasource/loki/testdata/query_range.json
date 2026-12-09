@@ -1,0 +1,10 @@
+{"status":"success","data":{"resultType":"streams","result":[
+ {"stream":{"service_name":"rigforge-worker","deployment_environment":"local","severity_text":"WARNING","severity_number":"13",
+            "trace_id":"1bf7651916cd43dd8448eb211c80319d","span_id":"c7ad6b7169203332","scope_name":"rigforge_worker"},
+  "values":[["1796799660000000000","s3 download retry 2 of 5: connection reset by peer"]]},
+ {"stream":{"service_name":"rigforge-worker","deployment_environment":"local","severity_text":"ERROR","severity_number":"17",
+            "trace_id":"0af7651916cd43dd8448eb211c80319c","span_id":"b7ad6b7169203331","scope_name":"rigforge_worker"},
+  "values":[["1796799720000000000","job failed, dead-lettering after 3 attempts"]]},
+ {"stream":{"service_name":"rigforge-worker","severity_text":"INFO","severity_number":"9","trace_id":"","span_id":""},
+  "values":[["1796799750000000000","job done"]]}
+]},"stats":{}}
