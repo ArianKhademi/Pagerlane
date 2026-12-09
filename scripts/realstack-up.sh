@@ -8,6 +8,7 @@
 #   REGISTRY=mirror.gcr.io/ scripts/realstack-up.sh   # pull through a mirror
 source "$(dirname "$0")/lib.sh"
 need docker; need go
+lock_hold # kept until scripts/realstack-down.sh
 docker compose -f "$ROOT/deploy/realstack/compose.yaml" up -d --wait
 mkdir -p "$ROOT/.realstack"
 ( cd "$ROOT/backend" && go build -o "$ROOT/.realstack/synthload" ./cmd/synthload )

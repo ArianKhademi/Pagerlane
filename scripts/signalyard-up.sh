@@ -11,6 +11,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RUN="$ROOT/.signalyard"
 mkdir -p "$RUN"
+source "$ROOT/scripts/docker-lock.sh"
+lock_hold # kept until scripts/signalyard-down.sh (synthload loads Signalyard's cluster)
 
 curl -fsS -o /dev/null http://localhost:28080/openapi.yaml || { echo "Signalyard's query API is not on localhost:28080" >&2; exit 1; }
 

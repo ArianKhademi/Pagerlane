@@ -6,6 +6,7 @@
 #   3. wait until no Pagerlane-relevant alert is firing.
 # The demo is not restarted, so baselines stay warm.
 source "$(dirname "$0")/../lib.sh"
+lock_ensure # the environment's up script holds the lock
 need curl; need python3
 
 all_flags_off
