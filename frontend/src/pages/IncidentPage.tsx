@@ -312,7 +312,7 @@ export function IncidentPage({ meta }: { meta?: Meta }) {
                 anomalyStart={w.anomaly_start} anomalyEnd={w.anomaly_end} baseline={v.error_ratio.baseline} selected={focus} onSelect={selectAt} />
               <LineChart id="c-lat" title={TERMS.latencyP95} points={v.series.latency_p95} fmt={ms} start={w.start} end={w.end}
                 anomalyStart={w.anomaly_start} anomalyEnd={w.anomaly_end} baseline={v.latency_p95_ms.baseline} selected={focus} onSelect={selectAt} />
-              <LineChart id="c-rate" title={TERMS.requestRate} points={v.series.request_rate} fmt={rate} tickFmt={(x) => `${x % 1 ? x.toFixed(1) : x}/s`} start={w.start} end={w.end}
+              <LineChart id="c-rate" title={TERMS.requestRate} points={v.series.request_rate} fmt={rate} tickFmt={(x) => `${x % 1 ? x.toPrecision(2) : x}/s`} start={w.start} end={w.end}
                 anomalyStart={w.anomaly_start} anomalyEnd={w.anomaly_end} baseline={v.request_rate.baseline} selected={focus} onSelect={selectAt} />
             </div>
           </Disclosure>
@@ -363,7 +363,7 @@ export function IncidentPage({ meta }: { meta?: Meta }) {
           </Disclosure>
 
           <Disclosure id="logs" title={TERMS.errorLogs} shortcut="l" open={open.logs} onToggle={() => toggle("logs")}
-            summary={v.log_groups?.length ? `${v.log_groups.length} message patterns, grouped` : "none in the anomaly window"}>
+            summary={v.log_groups?.length ? `${v.log_groups.length} message ${v.log_groups.length === 1 ? "pattern" : "patterns"}, grouped` : "none in the anomaly window"}>
             <SectionState s={v.sections.logs} what="warning and error logs" />
             {!!v.log_groups?.length && <LogGroups groups={v.log_groups} onTrace={setTrace} />}
           </Disclosure>
