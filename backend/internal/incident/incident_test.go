@@ -2,7 +2,9 @@ package incident
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"math"
 	"testing"
 	"time"
 
@@ -251,3 +253,15 @@ func TestBaselineSkipsEarlierIncidents(t *testing.T) {
 }
 
 func ptrTime(t time.Time) *time.Time { return &t }
+
+// A step with no requests is NaN in Prometheus; the view must still encode.
+func TestFinitePointsKeepsViewEncodable(t *testing.T) {
+	pts := []ds.Point{{T: t0, V: 0.5}, {T: t0.Add(15 * time.Second), V: math.NaN()}, {T: t0.Add(30 * time.Second), V: math.Inf(1)}, {T: t0.Add(45 * time.Second), V: 0.25}}
+	got := finitePoints(pts)
+	if len(got) != 2 || got[0].V != 0.5 || got[1].V != 0.25 {
+		t.Fatalf("got %+v", got)
+	}
+	if _, err := json.Marshal(View{Series: map[string][]ds.Point{"error_ratio": got}}); err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+}

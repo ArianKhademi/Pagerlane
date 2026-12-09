@@ -85,6 +85,18 @@ func (s *Server) fail(c *gin.Context, err error) {
 	c.AbortWithStatusJSON(status, apiError{Error: err.Error(), Hint: hint})
 }
 
+// okJSON encodes before writing the status, so an unencodable value (for
+// example a NaN float) becomes a logged 500 instead of an empty 200, which
+// the UI shows as an endless "Loading the incident".
+func (s *Server) okJSON(c *gin.Context, v any) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		s.fail(c, fmt.Errorf("encode response: %w", err))
+		return
+	}
+	c.Data(http.StatusOK, "application/json; charset=utf-8", b)
+}
+
 func user(c *gin.Context) string { return strings.TrimSpace(c.GetHeader(UserHeader)) }
 
 func idParam(c *gin.Context) (int64, bool) {
@@ -315,7 +327,7 @@ func (s *Server) getIncident(c *gin.Context) {
 	if s.Metrics != nil {
 		s.Metrics.ViewDuration.Record(c.Request.Context(), float64(v.DurationMs))
 	}
-	c.JSON(http.StatusOK, v)
+	s.okJSON(c, v)
 }
 
 func (s *Server) getIncidentSummary(c *gin.Context) {
@@ -363,7 +375,7 @@ func (s *Server) focus(c *gin.Context) {
 		return
 	}
 	svc := c.DefaultQuery("service", in.ServiceName)
-	c.JSON(http.StatusOK, s.Analyzer.Focus(c.Request.Context(), svc, start, end))
+	s.okJSON(c, s.Analyzer.Focus(c.Request.Context(), svc, start, end))
 }
 
 func (s *Server) timeline(c *gin.Context) {
