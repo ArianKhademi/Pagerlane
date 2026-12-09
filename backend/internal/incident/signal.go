@@ -113,3 +113,56 @@ func MatchSeries(series []ds.Series, alert map[string]string) ds.Series {
 	}
 	return series[best]
 }
+
+// holds reports whether v satisfies "v op thr".
+func holds(v float64, op string, thr float64) bool {
+	switch op {
+	case ">":
+		return v > thr
+	case ">=":
+		return v >= thr
+	case "<":
+		return v < thr
+	case "<=":
+		return v <= thr
+	case "==":
+		return v == thr
+	case "!=":
+		return v != thr
+	}
+	return false
+}
+
+// SignalStart returns when the alert rule's condition started to hold in
+// the run that contains the alert start: for a rule with "for: 10m" that is
+// about ten minutes before the alert, not the alert itself. ok is false
+// when the condition does not hold at or just before the alert start.
+func SignalStart(s *AlertSignal, alertStart time.Time) (time.Time, bool) {
+	if s == nil || len(s.Points) == 0 {
+		return time.Time{}, false
+	}
+	pts := s.Points
+	idx := -1
+	for i, p := range pts {
+		if !p.T.After(alertStart) {
+			idx = i
+		}
+	}
+	// The rule is evaluated on its own schedule: accept a holding point
+	// just after the alert start too.
+	if idx < 0 || !holds(pts[idx].V, s.Op, s.Threshold) {
+		for i := idx + 1; i < len(pts) && i <= idx+2; i++ {
+			if holds(pts[i].V, s.Op, s.Threshold) {
+				idx = i
+				break
+			}
+		}
+	}
+	if idx < 0 || !holds(pts[idx].V, s.Op, s.Threshold) {
+		return time.Time{}, false
+	}
+	for idx > 0 && holds(pts[idx-1].V, s.Op, s.Threshold) {
+		idx--
+	}
+	return pts[idx].T, true
+}

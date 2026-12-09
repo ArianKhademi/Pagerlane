@@ -52,9 +52,14 @@ charts:
   - title: Jobs waiting for a worker (stream lag)
     query: 'max(redis_stream_group_lag{stream="jobs",group="workers"})'
     unit: count
-  - title: Workers reading the jobs stream (consumers)
-    query: 'max(redis_stream_group_consumers{stream="jobs",group="workers"})'
+  # Not redis_stream_group_consumers: a stopped worker stays registered in
+  # the consumer group, so that count does not drop (seen in R3).
+  - title: Running worker containers (cAdvisor)
+    query: 'count(container_memory_working_set_bytes{name=~"rigforge-worker-.*"}) or vector(0)'
     unit: count
+  - title: Seconds since a worker last read the jobs stream
+    query: 'min(redis_stream_group_consumer_idle_seconds{stream="jobs",group="workers"})'
+    unit: seconds
   - title: Failed or retried job deliveries per minute
     query: 'sum(rate(rigforge_jobs_total{outcome=~"retry|dead_letter|error"}[{{.Range}}])) * 60 or vector(0)'
     unit: count

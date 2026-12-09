@@ -94,7 +94,7 @@ export type Window = {
   anomaly_start: string;
   anomaly_end: string;
   step_ns: number;
-  anomaly_source: "metric" | "alert";
+  anomaly_source: "metric" | "signal" | "alert";
   threshold: number;
   baseline: number;
 };
