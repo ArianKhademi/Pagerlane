@@ -99,3 +99,21 @@ func TestCSVHeaderMatchesTemplate(t *testing.T) {
 		t.Fatalf("docs/study/results-template.csv header %q != CSVHeader %q", first, got)
 	}
 }
+
+func TestCheckTaskSet(t *testing.T) {
+	flag := config.Scenario{ID: "F", Flag: "paymentFailure", Variant: "50%"}
+	r1 := config.Scenario{ID: "R1", Inject: "x"}
+	r2 := config.Scenario{ID: "R2", Inject: "y"}
+	if err := CheckTaskSet([]config.Scenario{flag, r1, r2}); err != nil {
+		t.Errorf("one flag + two others: %v", err)
+	}
+	if err := CheckTaskSet([]config.Scenario{flag, {ID: "F2", Flag: "a"}, r1}); err == nil {
+		t.Error("two flag scenarios must be refused")
+	}
+	if err := CheckTaskSet([]config.Scenario{flag, r1}); err == nil {
+		t.Error("two scenarios must be refused")
+	}
+	if err := CheckTaskSet([]config.Scenario{flag, r1, {ID: "R3"}}); err == nil {
+		t.Error("a scenario without flag or inject must be refused")
+	}
+}

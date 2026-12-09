@@ -44,7 +44,7 @@ export function StudyPage() {
   return (
     <div className="mx-auto max-w-5xl px-4 py-6">
       <h1 className="text-2xl font-semibold">Usability study harness</h1>
-      <p className="muted mt-1 text-sm">For the facilitator. Follow docs/study/README.md. Reset the environment between tasks with <code className="mono">scripts/scenarios/reset.sh</code>.</p>
+      <p className="muted mt-1 text-sm">For the facilitator. Follow docs/study/README.md. Reset the environment between tasks with the scenario's reset command (docs/study/scenarios.md).</p>
       <div className="mt-4 flex items-center gap-2">
         <label htmlFor="pp" className="text-sm font-medium">Participant</label>
         <select id="pp" className="input !w-32" value={participant} onChange={(e) => setParticipant(e.target.value)}>
@@ -55,7 +55,7 @@ export function StudyPage() {
       {armed && <p role="status" className="mt-3 rounded-md p-2 text-sm" style={{ background: "var(--good-bg)", color: "var(--good)" }}>✓ {armed}</p>}
       <table className="card mt-4 w-full text-sm">
         <caption className="muted p-2 text-left text-xs">Counterbalanced order (Williams Latin square). Do not reorder.</caption>
-        <thead className="muted text-left text-xs"><tr><th className="p-2">Task</th><th>Scenario</th><th>Tool</th><th>Inject</th><th>Status</th><th></th></tr></thead>
+        <thead className="muted text-left text-xs"><tr><th className="p-2">Task</th><th>Scenario</th><th>Tool</th><th>Environment</th><th>Inject</th><th>Status</th><th></th></tr></thead>
         <tbody>
           {tasks.map((t) => {
             const s = scen.get(t.scenario);
@@ -65,7 +65,8 @@ export function StudyPage() {
                 <td className="p-2">{t.task_position}</td>
                 <td>{t.scenario} · {s?.title}</td>
                 <td><Badge tone={t.tool === "pagerlane" ? "info" : "neutral"}>{t.tool}</Badge></td>
-                <td><code className="mono text-xs">scripts/scenarios/inject.sh {t.scenario}</code></td>
+                <td>{s?.environment}</td>
+                <td><code className="mono text-xs">{s?.inject || `scripts/scenarios/inject.sh ${t.scenario}`}</code></td>
                 <td>{sess?.submitted_at ? <Badge tone="good">done</Badge> : sess?.started_at ? <Badge tone="warning">running</Badge> : sess ? <Badge tone="neutral">armed</Badge> : "—"}</td>
                 <td><button className="btn" onClick={() => {
                   // A second submitted attempt makes analyze_study.py stop; an

@@ -60,6 +60,9 @@ func printSchedule(args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := study.CheckTaskSet(cfg.Study.Scenarios); err != nil {
+		return err
+	}
 	w := csv.NewWriter(os.Stdout)
 	_ = w.Write([]string{"participant", "task_position", "scenario", "tool"})
 	for _, a := range study.BuildSchedule(cfg.Study.Scenarios, *n) {
@@ -160,6 +163,9 @@ func run(cfgPath, storeKind, staticDir string) error {
 
 	var plan *study.Plan
 	if cfg.Study.Enabled {
+		if err := study.CheckTaskSet(cfg.Study.Scenarios); err != nil {
+			return err
+		}
 		plan = study.NewPlan(cfg.Study.Scenarios, 5)
 	}
 

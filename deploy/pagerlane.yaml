@@ -62,27 +62,37 @@ links:
   alertmanager: http://localhost:9093/
   traces: http://localhost:8080/grafana/explore?left=%7B%22datasource%22:%22tempo%22,%22queries%22:%5B%7B%22query%22:%22{trace_id}%22%7D%5D%7D
 
+# The study task set: 3 tasks per participant, at most one flag flip. S1
+# runs on the OpenTelemetry Demo, R2 and R3 on Rigforge; each environment
+# has its own Pagerlane and Grafana (docs/study/README.md, "Environments").
+# This block is the same in every config so each Pagerlane serves the same
+# schedule.
 study:
   enabled: true
   scenarios:
     - id: S1
       title: Checkout payments failing
+      environment: otel-demo
       flag: paymentFailure
       variant: "50%"
+      inject: scripts/scenarios/inject.sh S1
+      reset: scripts/scenarios/reset.sh
       alertname: ServiceHighErrorRate
       service: payment
       root_cause: The paymentFailure feature flag was set to 50%, so the payment service fails half of Charge requests; checkout and frontend fail as callers.
-    - id: S2
-      title: Product pages erroring
-      flag: productCatalogFailure
-      variant: "on"
-      alertname: ServiceHighErrorRate
-      service: product-catalog
-      root_cause: The productCatalogFailure feature flag was turned on, so product-catalog fails GetProduct for one specific product id; frontend product pages for that item fail.
-    - id: S3
-      title: Order processing falling behind
-      flag: kafkaQueueProblems
-      variant: "on"
-      alertname: KafkaConsumerLagHigh
-      service: fraud-detection
-      root_cause: The kafkaQueueProblems feature flag was turned on, so checkout sends 100 extra orders to Kafka per order and the fraud-detection consumer sleeps 1 second per record; the fraud-detection consumer group lag grows. No request errors.
+    - id: R2
+      title: Motion jobs dead-lettered
+      environment: rigforge
+      inject: scripts/scenarios/rigforge.py inject R2
+      reset: scripts/scenarios/rigforge.py reset
+      alertname: RigforgeDeadLetters
+      service: rigforge-worker
+      root_cause: Object storage (MinIO, behind toxiproxy) resets every connection, so the worker's S3 downloads fail; after 3 attempts each job goes to jobs:dead. Nothing was deployed or flipped.
+    - id: R3
+      title: Uploads waiting for processing
+      environment: rigforge
+      inject: scripts/scenarios/rigforge.py inject R3
+      reset: scripts/scenarios/rigforge.py reset
+      alertname: RigforgeQueueBacklog
+      service: rigforge-worker
+      root_cause: Both worker containers are stopped, so nothing consumes the jobs stream; new uploads pile up as lag. Nothing was deployed or flipped.

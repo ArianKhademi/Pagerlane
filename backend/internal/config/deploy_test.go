@@ -25,6 +25,15 @@ func TestDeployConfigsLoad(t *testing.T) {
 			if _, err := ds.Build(c.DataSources, c.Routing, http.DefaultClient); err != nil {
 				t.Fatal(err)
 			}
+			if c.Study.Enabled {
+				ids := ""
+				for _, s := range c.Study.Scenarios {
+					ids += s.ID + " "
+				}
+				if ids != "S1 R2 R3 " {
+					t.Errorf("study scenarios = %s; every config must carry the same task set", ids)
+				}
+			}
 		})
 	}
 }

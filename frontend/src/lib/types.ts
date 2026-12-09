@@ -205,7 +205,7 @@ export type ReviewFacts = {
   actions_failed: number;
 };
 
-export type Scenario = { id: string; title: string; flag: string; variant: string; alertname: string; service: string };
+export type Scenario = { id: string; title: string; environment: string; flag?: string; variant?: string; inject: string; reset: string; alertname: string; service: string };
 export type Assignment = { participant: string; task_position: number; scenario: string; tool: "pagerlane" | "grafana" };
 export type StudySession = {
   id: number;
