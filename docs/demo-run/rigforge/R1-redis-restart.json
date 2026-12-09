@@ -1,0 +1,35 @@
+{
+  "inject": "python3 scripts/scenarios/rigforge.py redis-restart",
+  "expected_alert": "RigforgeRedisRestarted",
+  "service": null,
+  "inject_started": "2026-12-09T06:57:47.591059+00:00",
+  "flip": "2026-12-09T06:57:47.591059+00:00",
+  "inject_returned": "2026-12-09T06:57:47.983344+00:00",
+  "alerts_before": [],
+  "all_alerts_seen": [
+    {
+      "labels": {
+        "alertname": "RigforgeRedisRestarted",
+        "instance": "redis-exporter:9121",
+        "job": "redis",
+        "owner": "rigforge-pipeline",
+        "severity": "warning"
+      },
+      "startsAt": "2026-12-09T06:57:52.850Z",
+      "first_seen": "2026-12-09T06:57:52.995157+00:00"
+    }
+  ],
+  "match": {
+    "labels": {
+      "alertname": "RigforgeRedisRestarted",
+      "instance": "redis-exporter:9121",
+      "job": "redis",
+      "owner": "rigforge-pipeline",
+      "severity": "warning"
+    },
+    "startsAt": "2026-12-09T06:57:52.850Z",
+    "first_seen": "2026-12-09T06:57:52.995157+00:00"
+  },
+  "flip_to_startsAt_s": 5.3,
+  "flip_to_first_seen_s": 5.4
+}
