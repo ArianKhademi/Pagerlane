@@ -265,3 +265,14 @@ func TestFinitePointsKeepsViewEncodable(t *testing.T) {
 		t.Fatalf("marshal: %v", err)
 	}
 }
+
+func TestRenderScopedAddsSpanMatcher(t *testing.T) {
+	tmpl := `x{service_name="{{.Service}}"{{.SpanMatch}}}`
+	q, err := RenderScoped(tmpl, "cart", "POST /oteldemo.CartService/EmptyCart", time.Minute)
+	if err != nil || q != `x{service_name="cart",span_name="POST /oteldemo.CartService/EmptyCart"}` {
+		t.Fatalf("q=%s err=%v", q, err)
+	}
+	if q, _ := Render(tmpl, "cart", time.Minute); q != `x{service_name="cart"}` {
+		t.Errorf("unscoped: %s", q)
+	}
+}

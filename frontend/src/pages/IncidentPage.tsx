@@ -257,6 +257,7 @@ export function IncidentPage({ meta }: { meta?: Meta }) {
               <Tile label={TERMS.requestRate} value={rate(v.request_rate.current)} baseline={rate(v.request_rate.baseline)} />
               <Tile label="Affected" value={plural((v.endpoints ?? []).filter((e) => (e.error_ratio ?? 0) > w.threshold).length, "endpoint")} sub={`${plural((v.affected_services ?? []).length, "other service")} in failing traces`} />
             </div>
+            {v.scope && <p className="muted mt-2 text-xs" data-testid="scope">Tiles and charts show the alert's endpoint <code className="mono">span_name={v.scope}</code>; Impact lists every endpoint of {incident.service_name}.</p>}
             <div className="card mt-3 p-3 text-sm" data-testid="leads">
               <p>
                 <strong>{TERMS.anomalyWindow}:</strong> <span className="num">{time(w.anomaly_start)} – {time(w.anomaly_end)}</span> ({duration(anomalyMs)}).{" "}
@@ -308,7 +309,7 @@ export function IncidentPage({ meta }: { meta?: Meta }) {
             summary="Click any point to see the traces and logs at that moment">
             <SectionState s={v.sections.metrics} what="metrics" />
             <div className="grid gap-4 xl:grid-cols-2">
-              <LineChart id="c-err" title={TERMS.errorRatio} points={v.series.error_ratio} fmt={(x) => pct(x, 1)} tickFmt={(x) => pct(x, 0)} start={w.start} end={w.end}
+              <LineChart id="c-err" title={TERMS.errorRatio} points={v.series.error_ratio} fmt={(x) => pct(x, 1)} tickFmt={(x) => pct(x, x !== 0 && x < 0.1 ? 1 : 0)} start={w.start} end={w.end}
                 anomalyStart={w.anomaly_start} anomalyEnd={w.anomaly_end} baseline={v.error_ratio.baseline} selected={focus} onSelect={selectAt} />
               <LineChart id="c-lat" title={TERMS.latencyP95} points={v.series.latency_p95} fmt={ms} start={w.start} end={w.end}
                 anomalyStart={w.anomaly_start} anomalyEnd={w.anomaly_end} baseline={v.latency_p95_ms.baseline} selected={focus} onSelect={selectAt} />
@@ -369,7 +370,7 @@ export function IncidentPage({ meta }: { meta?: Meta }) {
           </Disclosure>
 
           <Disclosure id="traces" title={TERMS.failingTraces} shortcut="t" open={open.traces} onToggle={() => toggle("traces")}
-            summary={`${(v.traces ?? []).length} failing traces, ${(v.exemplars ?? []).length} exemplars`}>
+            summary={`${plural((v.traces ?? []).length, "failing trace")}, ${plural((v.exemplars ?? []).length, "exemplar")}`}>
             <SectionState s={v.sections.traces} what="failing traces" />
             {!!v.traces?.length && <Traces traces={v.traces} onTrace={setTrace} />}
             {!!v.exemplars?.length && (

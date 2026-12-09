@@ -120,10 +120,15 @@ func (c *Config) Defaults() {
 			*dst = v
 		}
 	}
-	def(&q.ErrorRatio, `(sum(rate(traces_span_metrics_calls_total{`+sel+`,status_code="STATUS_CODE_ERROR"}[{{.Range}}])) or vector(0)) / sum(rate(traces_span_metrics_calls_total{`+sel+`}[{{.Range}}]))`)
-	def(&q.RequestRate, `sum(rate(traces_span_metrics_calls_total{`+sel+`}[{{.Range}}]))`)
-	def(&q.LatencyP95, `histogram_quantile(0.95, sum by (le) (rate(traces_span_metrics_duration_milliseconds_bucket{`+sel+`}[{{.Range}}])))`)
-	def(&q.EndpointErrorRatio, `sum by (span_name) (rate(traces_span_metrics_calls_total{`+sel+`,status_code="STATUS_CODE_ERROR"}[{{.Range}}])) / sum by (span_name) (rate(traces_span_metrics_calls_total{`+sel+`}[{{.Range}}]))`)
+	// {{.SpanMatch}} narrows the headline series to the alert's endpoint
+	// when the alert carries a span_name label (empty otherwise), so a
+	// fault on one low-traffic operation is not diluted by the service.
+	const scoped = sel + `{{.SpanMatch}}`
+	def(&q.ErrorRatio, `(sum(rate(traces_span_metrics_calls_total{`+scoped+`,status_code="STATUS_CODE_ERROR"}[{{.Range}}])) or vector(0)) / sum(rate(traces_span_metrics_calls_total{`+scoped+`}[{{.Range}}]))`)
+	def(&q.RequestRate, `sum(rate(traces_span_metrics_calls_total{`+scoped+`}[{{.Range}}]))`)
+	def(&q.LatencyP95, `histogram_quantile(0.95, sum by (le) (rate(traces_span_metrics_duration_milliseconds_bucket{`+scoped+`}[{{.Range}}])))`)
+	// Endpoints with no errors get 0 rather than no series ("no data").
+	def(&q.EndpointErrorRatio, `(sum by (span_name) (rate(traces_span_metrics_calls_total{`+sel+`,status_code="STATUS_CODE_ERROR"}[{{.Range}}])) or (0 * sum by (span_name) (rate(traces_span_metrics_calls_total{`+sel+`}[{{.Range}}])))) / sum by (span_name) (rate(traces_span_metrics_calls_total{`+sel+`}[{{.Range}}]))`)
 	def(&q.EndpointRequests, `sum by (span_name) (rate(traces_span_metrics_calls_total{`+sel+`}[{{.Range}}]))`)
 	def(&q.EndpointLatencyP95, `histogram_quantile(0.95, sum by (span_name, le) (rate(traces_span_metrics_duration_milliseconds_bucket{`+sel+`}[{{.Range}}])))`)
 	def(&q.ExemplarSeries, `traces_span_metrics_duration_milliseconds_bucket{service_name="{{.Service}}"}`)

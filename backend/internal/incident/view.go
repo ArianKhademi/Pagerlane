@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strconv"
 	"sync"
 	"text/template"
 	"time"
@@ -43,12 +44,15 @@ type Endpoint struct {
 
 // View is everything the service incident screen shows.
 type View struct {
-	Incident    store.Incident         `json:"incident"`
-	Window      Window                 `json:"window"`
-	ErrorRatio  Metric                 `json:"error_ratio"`
-	LatencyP95  Metric                 `json:"latency_p95_ms"`
-	RequestRate Metric                 `json:"request_rate"`
-	Series      map[string][]ds.Point  `json:"series"`
+	Incident    store.Incident        `json:"incident"`
+	Window      Window                `json:"window"`
+	ErrorRatio  Metric                `json:"error_ratio"`
+	LatencyP95  Metric                `json:"latency_p95_ms"`
+	RequestRate Metric                `json:"request_rate"`
+	Series      map[string][]ds.Point `json:"series"`
+	// Scope is the endpoint (span_name) the headline tiles and charts are
+	// limited to, from the alert's labels; empty means the whole service.
+	Scope       string                 `json:"scope,omitempty"`
 	Endpoints   []Endpoint             `json:"endpoints"`
 	Affected    []AffectedService      `json:"affected_services"`
 	Changes     []store.Change         `json:"changes"`
@@ -88,13 +92,23 @@ func (a *Analyzer) now() time.Time {
 
 // Render fills a query template. rng is raised to at least one minute.
 func Render(tmpl, service string, rng time.Duration) (string, error) {
+	return RenderScoped(tmpl, service, "", rng)
+}
+
+// RenderScoped also fills {{.SpanMatch}}: `,span_name="<span>"` when span is
+// set, empty otherwise.
+func RenderScoped(tmpl, service, span string, rng time.Duration) (string, error) {
 	t, err := template.New("q").Option("missingkey=error").Parse(tmpl)
 	if err != nil {
 		return "", err
 	}
 	var b bytes.Buffer
 	secs := int(math.Max(60, math.Round(rng.Seconds())))
-	err = t.Execute(&b, map[string]string{"Service": service, "Range": fmt.Sprintf("%ds", secs)})
+	match := ""
+	if span != "" {
+		match = `,span_name=` + strconv.Quote(span)
+	}
+	err = t.Execute(&b, map[string]string{"Service": service, "Range": fmt.Sprintf("%ds", secs), "SpanMatch": match})
 	return b.String(), err
 }
 
@@ -145,6 +159,9 @@ func (a *Analyzer) Build(ctx context.Context, id int64) (*View, error) {
 	w := InitialWindow(in.AlertStartsAt, now, in.ResolvedAt, a.Cfg.LeadTime)
 	m := a.Registry.Metrics()
 	svc := in.ServiceName
+	// Alerts per endpoint (span_name label) scope the headline series to it.
+	span := in.Labels["span_name"]
+	v.Scope = span
 
 	// Earlier incidents on this service are left out of the baseline.
 	var exclude []TimeRange
@@ -155,7 +172,7 @@ func (a *Analyzer) Build(ctx context.Context, id int64) (*View, error) {
 	// 1. Error-ratio series first: it decides the anomaly window everything
 	// else uses.
 	if m != nil && svc != "" {
-		q, err := Render(a.Queries.ErrorRatio, svc, a.rng(2*w.Step))
+		q, err := RenderScoped(a.Queries.ErrorRatio, svc, span, a.rng(2*w.Step))
 		if err == nil {
 			var series []ds.Series
 			series, err = m.QueryRange(ctx, q, w.Start, w.End, w.Step)
@@ -204,7 +221,7 @@ func (a *Analyzer) Build(ctx context.Context, id int64) (*View, error) {
 				if name == "request_rate" {
 					tmpl = a.Queries.RequestRate
 				}
-				q, err := Render(tmpl, svc, a.rng(2*w.Step))
+				q, err := RenderScoped(tmpl, svc, span, a.rng(2*w.Step))
 				if err != nil {
 					continue
 				}
