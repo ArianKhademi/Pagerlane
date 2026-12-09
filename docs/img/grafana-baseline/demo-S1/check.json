@@ -1,0 +1,67 @@
+{
+  "at": "2026-12-09T16:40:52.888Z",
+  "grafana": "http://localhost:8080/grafana",
+  "anonymous": {
+    "role": "?",
+    "anonymousEnabled": true
+  },
+  "results": [
+    {
+      "uid": "webstore-metrics",
+      "type": "prometheus",
+      "http": 200,
+      "ms": 18,
+      "frames": 12,
+      "rows": 123,
+      "explore_url": "http://localhost:8080/grafana/explore?schemaVersion=1&orgId=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22webstore-metrics%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22uid%22%3A%22webstore-metrics%22%2C%22type%22%3A%22prometheus%22%7D%2C%22expr%22%3A%22sum%20by%20(service_name)%20(rate(traces_span_metrics_calls_total%7Bstatus_code%3D%5C%22STATUS_CODE_ERROR%5C%22%7D%5B2m%5D))%22%2C%22range%22%3Atrue%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-1h%22%2C%22to%22%3A%22now%22%7D%7D%7D",
+      "explore_login_wall": false,
+      "explore_error_text": null,
+      "screenshot": "docs/img/grafana-baseline/demo-S1/explore-webstore-metrics.png"
+    },
+    {
+      "uid": "pagerlane-tempo",
+      "type": "tempo",
+      "http": 200,
+      "ms": 209,
+      "frames": 1,
+      "rows": 7,
+      "explore_url": "http://localhost:8080/grafana/explore?schemaVersion=1&orgId=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22pagerlane-tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22uid%22%3A%22pagerlane-tempo%22%2C%22type%22%3A%22tempo%22%7D%2C%22queryType%22%3A%22traceql%22%2C%22query%22%3A%22%7Bresource.service.name%3D%5C%22payment%5C%22%20%26%26%20status%3Derror%7D%22%2C%22limit%22%3A20%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-1h%22%2C%22to%22%3A%22now%22%7D%7D%7D",
+      "explore_login_wall": false,
+      "explore_error_text": null,
+      "screenshot": "docs/img/grafana-baseline/demo-S1/explore-pagerlane-tempo.png"
+    },
+    {
+      "uid": "webstore-traces",
+      "type": "jaeger",
+      "http": 200,
+      "ms": 354,
+      "frames": 1,
+      "rows": 37,
+      "explore_url": "http://localhost:8080/grafana/explore?schemaVersion=1&orgId=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22webstore-traces%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22uid%22%3A%22webstore-traces%22%2C%22type%22%3A%22jaeger%22%7D%2C%22queryType%22%3A%22search%22%2C%22service%22%3A%22payment%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-1h%22%2C%22to%22%3A%22now%22%7D%7D%7D",
+      "explore_login_wall": false,
+      "explore_error_text": null,
+      "screenshot": "docs/img/grafana-baseline/demo-S1/explore-webstore-traces.png"
+    },
+    {
+      "uid": "webstore-logs",
+      "type": "grafana-opensearch-datasource",
+      "http": 200,
+      "ms": 323,
+      "frames": 1,
+      "rows": 9,
+      "explore_url": "http://localhost:8080/grafana/explore?schemaVersion=1&orgId=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22webstore-logs%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22uid%22%3A%22webstore-logs%22%2C%22type%22%3A%22grafana-opensearch-datasource%22%7D%2C%22queryType%22%3A%22lucene%22%2C%22luceneQueryType%22%3A%22Logs%22%2C%22query%22%3A%22severity.text%3AERROR%22%2C%22metrics%22%3A%5B%7B%22id%22%3A%221%22%2C%22type%22%3A%22logs%22%7D%5D%2C%22bucketAggs%22%3A%5B%5D%2C%22timeField%22%3A%22observedTimestamp%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-1h%22%2C%22to%22%3A%22now%22%7D%7D%7D",
+      "explore_login_wall": false,
+      "explore_error_text": null,
+      "screenshot": "docs/img/grafana-baseline/demo-S1/explore-webstore-logs.png"
+    },
+    {
+      "alertmanager": "pagerlane-alertmanager",
+      "http": 200,
+      "firing": [
+        "ServiceHighErrorRate",
+        "ServiceHighErrorRate"
+      ],
+      "screenshot": "docs/img/grafana-baseline/demo-S1/alerting-groups.png"
+    }
+  ]
+}

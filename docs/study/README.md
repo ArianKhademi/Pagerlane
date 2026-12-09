@@ -107,7 +107,7 @@ docs/measurements.md.
    it running for its baseline time.
 2. Run one dry session yourself for each scenario. Note how long the alert
    takes to fire after injection on your machine; measured values are in
-   docs/measurements.md (S1 on the full demo: 100 s from the flag flip to
+   docs/measurements.md (S1 on the full demo: 100.1 s and, on a re-run, 180.1 s from the flag flip to
    the alert's start in Alertmanager; R2 and R3: see scenarios.md).
 3. Open Pagerlane's **Study** page (top nav). It shows the schedule for the
    selected participant.

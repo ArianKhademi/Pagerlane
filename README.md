@@ -9,8 +9,11 @@ actions, roles and handoffs, a timeline shared live with everyone on the
 incident, and a review draft at the end.
 
 It reads only through standard APIs (Prometheus, Alertmanager v2, Tempo or
-Jaeger, OpenSearch) behind a small adapter interface, and is built to be
-studied: a usability-study kit compares time to diagnosis against Grafana.
+Jaeger, OpenSearch or Loki, and Signalyard's correlation query API) behind a
+small adapter interface, and is built to be studied: a usability-study kit
+compares time to diagnosis against Grafana. It runs on three stacks: the
+OpenTelemetry Demo, Rigforge (a video-to-motion job pipeline) and
+Signalyard (a telemetry pipeline with a unified query API).
 
 ![Pagerlane walkthrough: alert, diagnosis, flag rollback, review](docs/img/walkthrough.gif)
 
@@ -63,10 +66,11 @@ flowchart LR
 
 * **backend/**: Go 1.26, Gin. `internal/datasource` defines `MetricsSource`,
   `AlertsSource`, `TracesSource` and `LogsSource`; adapters for Prometheus,
-  Alertmanager, Tempo, Jaeger, OpenSearch and a stub for Signalyard register
-  themselves by type. Which adapter serves which signal is config
-  (`deploy/pagerlane.yaml`, `routing:`), so adding a source such as Rigforge
-  or Signalyard is a new `datasources:` entry, not code in the incident view.
+  Alertmanager, Tempo, Jaeger, OpenSearch, Loki and Signalyard (traces and
+  logs through `/v1/correlate`) register themselves by type. Which adapter
+  serves which signal is config (`routing:`): Rigforge is config only
+  (`deploy/pagerlane.rigforge.yaml`), Signalyard a new adapter plus config
+  (`deploy/pagerlane.signalyard.yaml`).
 * **frontend/**: React 19, TypeScript, Vite, Tailwind v4. Charts are
   hand-built SVG (one series each, anomaly band, baseline line, crosshair,
   table view).
@@ -138,6 +142,17 @@ Rules are in `deploy/demo/rules/pagerlane-demo.yml` (`for: 1m`, so an alert
 fires a few minutes after injection). For realstack, prefix with
 `FLAGD_UI_URL=http://localhost:14001`; only S1 has an effect there.
 
+On Rigforge (its compose stack with observability, then
+`scripts/rigforge-up.sh`; Pagerlane on :8089) the faults are not changes,
+and the alerts are Rigforge's own rules:
+
+```sh
+scripts/scenarios/rigforge.py inject R1   # Redis restart                  -> RigforgeRedisRestarted
+scripts/scenarios/rigforge.py inject R2   # object storage resets, 3 jobs  -> RigforgeDeadLetters
+scripts/scenarios/rigforge.py inject R3   # workers stopped, 8 jobs        -> RigforgeQueueBacklog (after 10 min)
+scripts/scenarios/rigforge.py reset       # toxics off, workers on, queue drained, incidents resolved
+```
+
 ## Design summary
 
 Full reasoning in [docs/design.md](docs/design.md).
@@ -164,8 +179,13 @@ Full reasoning in [docs/design.md](docs/design.md).
 
 ## Usability study
 
-Within-subjects, 5 participants, 3 scripted scenarios with known root
-causes, Pagerlane vs Grafana-only, Williams-design counterbalancing.
+Within-subjects, 5 participants, 3 tasks each with known root causes, at
+most one of them a flag flip: S1 (`paymentFailure` on the demo), R2 (object
+storage failing on Rigforge) and R3 (workers down on Rigforge). Pagerlane
+vs each environment's own Grafana with the same data sources, alerts and
+time range (anonymous Explore checked by script), Williams-design
+counterbalancing. An untimed interview-only track is in
+[docs/study/interviews/](docs/study/interviews/README.md).
 Pagerlane times diagnosis on the server from opening the alert to submitting
 a root cause; the Grafana condition uses a minimal timer page. Kit:
 [docs/study/](docs/study/README.md) (session script, interview guide,
@@ -231,6 +251,27 @@ rules on metrics the demo does not export, and a Grafana that froze at the
 demo's memory limit. Details in
 [docs/measurements.md](docs/measurements.md#full-opentelemetry-demo-run-2026-12-09).
 
+### Rigforge and Signalyard (same Mac, 2026-12-09)
+
+One stack at a time. Latency is the inject to the alert's `startsAt`:
+
+| Stack | Fault | Alert | Latency | Root cause visible |
+|---|---|---|---|---|
+| Signalyard | `paymentFailure` 50% (synthload) | ServiceHighErrorRate (payment) | 81.4 s | yes; traces and logs from Signalyard's unified query |
+| Rigforge | R1 Redis restart | RigforgeRedisRestarted | 5.3 s | yes: Redis uptime chart, worker loop errors |
+| Rigforge | R2 object storage resets connections | RigforgeDeadLetters | 94.7 s | yes, after a fix: `ConnectionClosedError` in the top error log |
+| Rigforge | R3 workers stopped | RigforgeQueueBacklog (`for: 10m`) | 610.3 s | yes, after a fix: worker idle time, running worker containers |
+| Demo (re-run) | `paymentFailure` 50% | ServiceHighErrorRate (payment) | 180.1 s | yes; lead is the flag flip |
+
+On Rigforge the "Change just before" lead said "No flag flip or deploy on
+rigforge-worker or its dependencies in the 30 minutes before the anomaly"
+for all three. The runs found five defects in Pagerlane, all fixed (log
+exceptions dropped, an anomaly window ten minutes late for `for:` rules, a
+consumers chart that never dropped, alerts without `service_name`, latency
+from broken span-metric buckets), and gaps in Rigforge and Signalyard that
+are reported, not changed. Details in
+[docs/measurements.md](docs/measurements.md#rigforge-and-signalyard-2026-12-09).
+
 The realstack run found a real pipeline bug: OpenSearch rejected every log
 once both `deployment.environment` and `deployment.environment.name` were
 present (dynamic mapping makes the dotted name an object). The collector
@@ -239,15 +280,19 @@ transform now keeps the convention key and drops the other for logs.
 ## Conventions
 
 Pagerlane, Signalyard and Rigforge share one telemetry schema: OTel resource
-attributes, the Prometheus labels they map to, and the JSON log fields.
-[docs/conventions.md](docs/conventions.md) is a verbatim copy shared across
-the three repos.
+attributes, the Prometheus labels they map to, and the JSON log fields
+([docs/conventions.md](docs/conventions.md)). The three files say they are
+identical but are not word for word today: Rigforge's and Signalyard's
+versions add project-specific tables. The names they define agree, and the
+Loki live test checks the ones Pagerlane reads (`service_name`, `trace_id`,
+`span_id`, `severity_text`).
 
 ## Limits and known gaps
 
-* **Run against the full OpenTelemetry Demo once, on one machine** (Mac
-  mini, 2026-12-09). Alert latencies will differ on other hardware; the
-  `ServiceHighCpu` rule watches only the ad container.
+* **Each stack was run on one machine** (Mac mini, 2026-12-09), each
+  scenario once (S1 twice: 100.1 s and 180.1 s to alert). Alert latencies
+  will differ on other hardware; the `ServiceHighCpu` rule watches only
+  the ad container.
 * **Alerts that are not about errors** (CPU, consumer lag) show their signal
   only when the rule is a simple `<expr> <op> <number>`, and only while
   Pagerlane can read the alert's generator URL.
@@ -259,9 +304,13 @@ the three repos.
 * **Flag flips are recorded while Pagerlane is watching.** A flag already on
   at startup is shown as "on when Pagerlane started watching; set time
   unknown".
-* **The study favours Pagerlane on change detection**: all three faults are
-  flag flips, which Pagerlane shows next to the anomaly. See the threats to
-  validity in [docs/study/README.md](docs/study/README.md).
+* **The study spans two environments** (S1 on the demo, R2 and R3 on
+  Rigforge), which cannot run side by side on one Docker VM; participants
+  switch once or twice. Only S1 is a change Pagerlane can point at. See the
+  threats to validity in [docs/study/README.md](docs/study/README.md).
+* **Signalyard's query API has no alerts or PromQL**, so on Signalyard
+  Pagerlane reads metrics from its Prometheus and alerts from an
+  Alertmanager this repo adds.
 
 ## License
 
