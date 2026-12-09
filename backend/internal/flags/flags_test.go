@@ -61,3 +61,35 @@ func TestListAndSet(t *testing.T) {
 		t.Fatal("unknown flag accepted")
 	}
 }
+
+// productCatalogFailure in the OpenTelemetry Demo 3.1.0 (src/flagd/demo.flagd.json):
+// flagd-ui reads and writes the matched targeting branch, not defaultVariant.
+const targetedDoc = `{"flags":{"productCatalogFailure":{"state":"ENABLED","defaultVariant":"off",
+  "description":"Fail product catalog service on a specific product","variants":{"off":false,"on":true},
+  "targeting":{"if":[{"==":[{"var":"product_id"},"OLJCESPC7Z"]},"off","off"]}}}}`
+
+func TestTargetedFlagUsesMatchedBranch(t *testing.T) {
+	var written map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/read":
+			_, _ = w.Write([]byte(targetedDoc))
+		case "/api/write":
+			_ = json.NewDecoder(r.Body).Decode(&written)
+			_, _ = w.Write([]byte("{}"))
+		}
+	}))
+	defer srv.Close()
+	f := &FlagdUI{URL: srv.URL, Client: srv.Client()}
+	if err := f.SetDefaultVariant(context.Background(), "productCatalogFailure", "on"); err != nil {
+		t.Fatal(err)
+	}
+	m := written["data"].(map[string]any)["flags"].(map[string]any)["productCatalogFailure"].(map[string]any)
+	branch := m["targeting"].(map[string]any)["if"].([]any)
+	if branch[1] != "on" || branch[2] != "off" || m["defaultVariant"] != "off" {
+		t.Fatalf("written %v", m)
+	}
+	if got := ParseFlags(map[string]any{"productCatalogFailure": m})[0].DefaultVariant; got != "on" {
+		t.Fatalf("current variant = %q", got)
+	}
+}
