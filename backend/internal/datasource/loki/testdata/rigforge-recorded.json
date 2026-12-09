@@ -1,0 +1,113 @@
+{
+ "status": "success",
+ "data": {
+  "resultType": "streams",
+  "result": [
+   {
+    "stream": {
+     "deployment_environment": "local",
+     "detected_level": "info",
+     "duration_ms": "11",
+     "flags": "1",
+     "method": "POST",
+     "observed_timestamp": "1796799383010881718",
+     "request_id": "338e1c978330f89d10c6b34af7be8317",
+     "route": "/api/uploads/:id/complete",
+     "scope_name": "github.com/ArianKhademi/rigforge/api",
+     "service_name": "rigforge-api",
+     "service_version": "0b66c09",
+     "severity_number": "9",
+     "severity_text": "INFO",
+     "span_id": "821c978234c24642",
+     "status": "201",
+     "trace_id": "0a30ad0ebe749af25538b8d542907420",
+     "user": "pagerlane-study"
+    },
+    "values": [
+     [
+      "1796799383010856093",
+      "request"
+     ]
+    ]
+   },
+   {
+    "stream": {
+     "deployment_environment": "local",
+     "detected_level": "info",
+     "flags": "1",
+     "logger": "rigforge.pipeline",
+     "observed_timestamp": "1796799392160500472",
+     "scope_name": "rigforge_worker",
+     "service_instance_id": "ab19ed1b-58b0-44de-a268-0f4866d8c7af",
+     "service_name": "rigforge-worker",
+     "service_version": "0b66c09",
+     "severity_number": "9",
+     "severity_text": "INFO",
+     "span_id": "828b4e263e40f829",
+     "telemetry_sdk_language": "python",
+     "telemetry_sdk_name": "opentelemetry",
+     "telemetry_sdk_version": "1.46.1",
+     "trace_id": "0a30ad0ebe749af25538b8d542907420"
+    },
+    "values": [
+     [
+      "1796799392160401920",
+      "job 5b6393c8-a0a6-46c7-8ce0-c136b86eaaa0 processed: {'duration_seconds': 5.2, 'width': 720, 'height': 720, 'fps': 30.0, 'frame_count': 156, 'detected_frames': 156, 'gaps': 0} timings={'transcoding': 0.463, 'extracting': 8.622, 'writing': 0.011}"
+     ]
+    ]
+   },
+   {
+    "stream": {
+     "deployment_environment": "local",
+     "detected_level": "info",
+     "flags": "1",
+     "logger": "rigforge.worker",
+     "observed_timestamp": "1796799383025714843",
+     "scope_name": "rigforge_worker",
+     "service_instance_id": "ab19ed1b-58b0-44de-a268-0f4866d8c7af",
+     "service_name": "rigforge-worker",
+     "service_version": "0b66c09",
+     "severity_number": "9",
+     "severity_text": "INFO",
+     "span_id": "828b4e263e40f829",
+     "telemetry_sdk_language": "python",
+     "telemetry_sdk_name": "opentelemetry",
+     "telemetry_sdk_version": "1.46.1",
+     "trace_id": "0a30ad0ebe749af25538b8d542907420"
+    },
+    "values": [
+     [
+      "1796799383025181440",
+      "job 5b6393c8-a0a6-46c7-8ce0-c136b86eaaa0 attempt 1 starting"
+     ]
+    ]
+   },
+   {
+    "stream": {
+     "deployment_environment": "local",
+     "detected_level": "info",
+     "flags": "1",
+     "logger": "rigforge.worker",
+     "observed_timestamp": "1796799392162254430",
+     "scope_name": "rigforge_worker",
+     "service_instance_id": "ab19ed1b-58b0-44de-a268-0f4866d8c7af",
+     "service_name": "rigforge-worker",
+     "service_version": "0b66c09",
+     "severity_number": "9",
+     "severity_text": "INFO",
+     "span_id": "828b4e263e40f829",
+     "telemetry_sdk_language": "python",
+     "telemetry_sdk_name": "opentelemetry",
+     "telemetry_sdk_version": "1.46.1",
+     "trace_id": "0a30ad0ebe749af25538b8d542907420"
+    },
+    "values": [
+     [
+      "1796799392162171648",
+      "job 5b6393c8-a0a6-46c7-8ce0-c136b86eaaa0 done"
+     ]
+    ]
+   }
+  ]
+ }
+}
