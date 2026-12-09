@@ -108,6 +108,42 @@ services:
         limits:
           memory: 256M
 
+  # Headroom for back-to-back 45-minute study sessions. Peaks in the
+  # 2026-12-09 15-minute run (19:06-19:21Z) against the demo's limits:
+  # opensearch 976.7/1024 MiB (95%), accounting 145.3/160 (91%), astronomy-db
+  # 70.8/80 (88%), quote 32.9/40 (82%), fraud-detection 241.9/300 (81%).
+  # Each now gets about 1.5x that peak. JVM heaps stay as the demo sets them
+  # (opensearch -Xmx400m); the extra is for off-heap and page cache growth.
+  opensearch:
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
+
+  accounting:
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  astronomy-db:
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  quote:
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+
+  fraud-detection:
+    deploy:
+      resources:
+        limits:
+          memory: 400M
+
   otel-collector:
     depends_on:
       tempo:
