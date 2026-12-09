@@ -1,0 +1,225 @@
+{
+ "query": {
+  "service.name": "payment",
+  "start": "2026-12-09T06:26:56Z",
+  "end": "2026-12-09T06:41:56Z",
+  "limits": {
+   "traces": 1,
+   "spans": 1000,
+   "logs": 3,
+   "series": 0
+  }
+ },
+ "traces": [
+  {
+   "trace_id": "9d9bc54353f2fbd5bdeab37713befb1d",
+   "services": [
+    "checkout",
+    "frontend",
+    "payment"
+   ],
+   "spans": [
+    {
+     "@timestamp": "2026-12-09T06:41:53.745256000Z",
+     "end_timestamp": "2026-12-09T06:41:53.786133542Z",
+     "duration_ns": 40877542,
+     "trace_id": "9d9bc54353f2fbd5bdeab37713befb1d",
+     "span_id": "00c35d6e242d0467",
+     "name": "POST /api/checkout",
+     "kind": "server",
+     "status_code": "unset",
+     "service.name": "frontend",
+     "service.version": "synthload-1",
+     "resource": {
+      "deployment.environment.name": "signalyard",
+      "service.name": "frontend",
+      "service.namespace": "synthload",
+      "service.version": "synthload-1"
+     },
+     "attributes": {
+      "http.request.method": "POST",
+      "http.response.status_code": 200,
+      "http.route": "/api/checkout"
+     },
+     "scope": {
+      "name": "synthload"
+     }
+    },
+    {
+     "@timestamp": "2026-12-09T06:41:53.749615000Z",
+     "end_timestamp": "2026-12-09T06:41:53.786124166Z",
+     "duration_ns": 36509166,
+     "trace_id": "9d9bc54353f2fbd5bdeab37713befb1d",
+     "span_id": "66ffe2e7efe91539",
+     "parent_span_id": "00c35d6e242d0467",
+     "name": "oteldemo.CheckoutService/PlaceOrder",
+     "kind": "client",
+     "status_code": "unset",
+     "service.name": "frontend",
+     "service.version": "synthload-1",
+     "resource": {
+      "deployment.environment.name": "signalyard",
+      "service.name": "frontend",
+      "service.namespace": "synthload",
+      "service.version": "synthload-1"
+     },
+     "attributes": {
+      "rpc.service": "oteldemo.CheckoutService",
+      "rpc.system": "grpc"
+     },
+     "scope": {
+      "name": "synthload"
+     }
+    },
+    {
+     "@timestamp": "2026-12-09T06:41:53.749620000Z",
+     "end_timestamp": "2026-12-09T06:41:53.786122459Z",
+     "duration_ns": 36502459,
+     "trace_id": "9d9bc54353f2fbd5bdeab37713befb1d",
+     "span_id": "9a7f502ef7591cb9",
+     "parent_span_id": "66ffe2e7efe91539",
+     "name": "oteldemo.CheckoutService/PlaceOrder",
+     "kind": "server",
+     "status_code": "unset",
+     "service.name": "checkout",
+     "service.version": "synthload-1",
+     "resource": {
+      "deployment.environment.name": "signalyard",
+      "service.name": "checkout",
+      "service.namespace": "synthload",
+      "service.version": "synthload-1"
+     },
+     "attributes": {
+      "rpc.service": "oteldemo.CheckoutService",
+      "rpc.system": "grpc"
+     },
+     "scope": {
+      "name": "synthload"
+     }
+    },
+    {
+     "@timestamp": "2026-12-09T06:41:53.758266000Z",
+     "end_timestamp": "2026-12-09T06:41:53.786112625Z",
+     "duration_ns": 27846625,
+     "trace_id": "9d9bc54353f2fbd5bdeab37713befb1d",
+     "span_id": "8665d137fb60e575",
+     "parent_span_id": "9a7f502ef7591cb9",
+     "name": "oteldemo.PaymentService/Charge",
+     "kind": "client",
+     "status_code": "unset",
+     "service.name": "checkout",
+     "service.version": "synthload-1",
+     "resource": {
+      "deployment.environment.name": "signalyard",
+      "service.name": "checkout",
+      "service.namespace": "synthload",
+      "service.version": "synthload-1"
+     },
+     "attributes": {
+      "rpc.service": "oteldemo.PaymentService",
+      "rpc.system": "grpc"
+     },
+     "scope": {
+      "name": "synthload"
+     }
+    },
+    {
+     "@timestamp": "2026-12-09T06:41:53.758273000Z",
+     "end_timestamp": "2026-12-09T06:41:53.786105666Z",
+     "duration_ns": 27832666,
+     "trace_id": "9d9bc54353f2fbd5bdeab37713befb1d",
+     "span_id": "a631df3d7209a15d",
+     "parent_span_id": "8665d137fb60e575",
+     "name": "oteldemo.PaymentService/Charge",
+     "kind": "server",
+     "status_code": "unset",
+     "service.name": "payment",
+     "service.version": "synthload-1",
+     "resource": {
+      "deployment.environment.name": "signalyard",
+      "service.name": "payment",
+      "service.namespace": "synthload",
+      "service.version": "synthload-1"
+     },
+     "attributes": {
+      "app.payment.amount": 312,
+      "rpc.service": "oteldemo.PaymentService",
+      "rpc.system": "grpc"
+     },
+     "scope": {
+      "name": "synthload"
+     }
+    }
+   ]
+  }
+ ],
+ "logs": [
+  {
+   "@timestamp": "2026-12-09T06:41:55.779235000Z",
+   "observed_timestamp": "2026-12-09T06:41:55.779235000Z",
+   "trace_id": "84c378ebb7cc5aad81da0a4ddee3e19e",
+   "span_id": "d4bf87954209761f",
+   "severity_text": "ERROR",
+   "severity_number": 17,
+   "body": "Payment request failed. Invalid token. demo.user_context.loyalty_level=gold",
+   "service.name": "payment",
+   "service.version": "synthload-1",
+   "resource": {
+    "deployment.environment.name": "signalyard",
+    "service.name": "payment",
+    "service.namespace": "synthload",
+    "service.version": "synthload-1"
+   },
+   "scope": {
+    "name": "synthload"
+   }
+  },
+  {
+   "@timestamp": "2026-12-09T06:41:55.534697000Z",
+   "observed_timestamp": "2026-12-09T06:41:55.534697000Z",
+   "trace_id": "6f13acf26fd641b85d46dfdc0a1bf7b9",
+   "span_id": "7b506e1293d7c5ef",
+   "severity_text": "ERROR",
+   "severity_number": 17,
+   "body": "Payment request failed. Invalid token. demo.user_context.loyalty_level=gold",
+   "service.name": "payment",
+   "service.version": "synthload-1",
+   "resource": {
+    "deployment.environment.name": "signalyard",
+    "service.name": "payment",
+    "service.namespace": "synthload",
+    "service.version": "synthload-1"
+   },
+   "scope": {
+    "name": "synthload"
+   }
+  },
+  {
+   "@timestamp": "2026-12-09T06:41:55.274028000Z",
+   "observed_timestamp": "2026-12-09T06:41:55.274028000Z",
+   "trace_id": "ccd7294c5e6b6b87be5fedaa17e5f4d0",
+   "span_id": "ce01f0540a27d031",
+   "severity_text": "INFO",
+   "severity_number": 9,
+   "body": "Transaction complete.",
+   "service.name": "payment",
+   "service.version": "synthload-1",
+   "resource": {
+    "deployment.environment.name": "signalyard",
+    "service.name": "payment",
+    "service.namespace": "synthload",
+    "service.version": "synthload-1"
+   },
+   "scope": {
+    "name": "synthload"
+   }
+  }
+ ],
+ "metrics": [],
+ "truncated": [
+  "metrics",
+  "logs"
+ ],
+ "partial": false,
+ "warnings": []
+}
