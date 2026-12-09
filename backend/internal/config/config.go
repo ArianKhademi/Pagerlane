@@ -79,10 +79,10 @@ type ScalerConfig struct {
 
 // Links are deep links shown in the UI so responders can jump to the raw tool.
 type Links struct {
-	Grafana      string `yaml:"grafana"`
-	Prometheus   string `yaml:"prometheus"`
-	Alertmanager string `yaml:"alertmanager"`
-	Traces       string `yaml:"traces"`
+	Grafana      string `yaml:"grafana" json:"grafana"`
+	Prometheus   string `yaml:"prometheus" json:"prometheus"`
+	Alertmanager string `yaml:"alertmanager" json:"alertmanager"`
+	Traces       string `yaml:"traces" json:"traces"`
 }
 
 // Study configures the usability study harness.
