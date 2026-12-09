@@ -201,12 +201,22 @@ def cleanup():
     log(f"deleted {len(items)} assets of {SUBJECT}")
 
 
+def lock_ensure():
+    """Every command uses Docker or loads Rigforge: make sure Pagerlane holds
+    the shared Docker VM lock (CLAUDE.md). scripts/rigforge-up.sh takes it and
+    scripts/rigforge-down.sh releases it; this waits while another project
+    holds it and never releases it."""
+    lock = os.environ.get("DOCKER_LOCK_SH", str(Path.home() / "Documents/Projects/Signalyard/scripts/harness/docker-lock.sh"))
+    subprocess.run([lock, "acquire"], check=True, env={**os.environ, "LOCK_PROJECT": "Pagerlane"})
+
+
 def main():
     cmds = {"submit": submit, "trickle": trickle, "toxic": toxic, "redis-restart": redis_restart,
             "workers": workers, "wait-idle": wait_idle, "status": status, "cleanup": cleanup,
             "inject": inject, "reset": reset}
     if len(sys.argv) < 2 or sys.argv[1] not in cmds:
         sys.exit(__doc__)
+    lock_ensure()
     cmds[sys.argv[1]](*sys.argv[2:])
 
 

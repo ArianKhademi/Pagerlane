@@ -9,6 +9,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RUN="$ROOT/.rigforge"
 mkdir -p "$RUN"
+source "$ROOT/scripts/docker-lock.sh"
+lock_hold # kept until scripts/rigforge-down.sh (the trickle loads Rigforge)
 PORT=8089 # listen: in deploy/pagerlane.rigforge.yaml
 
 for u in http://localhost:9090/-/ready http://localhost:9093/-/ready http://localhost:3200/ready http://localhost:3100/ready http://localhost:8081/; do

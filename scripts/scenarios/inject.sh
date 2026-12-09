@@ -4,6 +4,7 @@
 # The scenario table matches study.scenarios in deploy/pagerlane.yaml and
 # docs/study/scenarios.md. Never tell the participant which flag was set.
 source "$(dirname "$0")/../lib.sh"
+lock_ensure # the environment's up script holds the lock
 case "${1:-}" in
   S1) set_flag paymentFailure "50%" ;;
   S2) set_flag productCatalogFailure on ;;

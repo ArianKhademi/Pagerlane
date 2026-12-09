@@ -2,6 +2,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Shared Docker VM lock: lock_hold / lock_ensure / lock_for_run (CLAUDE.md).
+source "$ROOT/scripts/docker-lock.sh"
 DEMO_DIR="${DEMO_DIR:-$ROOT/.demo/opentelemetry-demo}"
 DEMO_VERSION="${DEMO_VERSION:-3.1.0}"
 # flagd-ui through the demo's frontend proxy; realstack serves it on :14001.
