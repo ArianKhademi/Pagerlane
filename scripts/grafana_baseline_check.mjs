@@ -61,7 +61,9 @@ for (const c of cfg.checks) {
   const text = (await page.locator("body").innerText()).replace(/\s+/g, " ");
   r.explore_url = url;
   r.explore_login_wall = /Welcome to Grafana|Log in|Email or username/.test(text) && !/Explore/.test(text);
-  r.explore_error_text = (text.match(/(error|failed|bad gateway|forbidden|unauthorized)[^.]{0,120}/i) ?? [null])[0];
+  // Grafana's query error box, not the word "error" in a query or legend.
+  const alert = page.locator('[data-testid="data-testid Alert error"]:visible');
+  r.explore_error_text = (await alert.count()) ? (await alert.first().innerText()).replace(/\s+/g, " ").slice(0, 200) : null;
   r.screenshot = path.relative(root, shot);
   results.push(r);
   console.log(JSON.stringify(r));
