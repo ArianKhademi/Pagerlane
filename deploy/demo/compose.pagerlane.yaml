@@ -47,7 +47,19 @@ services:
           memory: 400M
 
   # Study baseline: Grafana also gets Tempo and Alertmanager data sources.
+  # The demo caps Grafana at 175M. On the full demo run, opening Alerting
+  # pushed it to the cap and it spun at ~8 CPU cores with every API call
+  # timing out, which would end a Grafana-condition study task. At 512M it
+  # sat at 500 MiB after two Alerting page loads; 1G (GOMEMLIMIT just under
+  # it) leaves headroom.
   grafana:
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    environment:
+      - "GF_INSTALL_PLUGINS=grafana-opensearch-datasource"
+      - "GOMEMLIMIT=900MiB"
     volumes:
       - ${PAGERLANE_ROOT}/deploy/demo/grafana-datasources.yaml:/etc/grafana/provisioning/datasources/pagerlane.yaml:ro
 
