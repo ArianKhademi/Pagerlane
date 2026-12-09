@@ -13,7 +13,10 @@ PAGERLANE_URL="${PAGERLANE_URL:-http://localhost:8088}"
 need() { command -v "$1" >/dev/null 2>&1 || { echo "error: $1 is required" >&2; exit 1; }; }
 
 demo_compose() {
+  # DEMO_VERSION picks the image tags; the demo's own .env says "latest",
+  # which pulls whatever upstream built last.
   ( cd "$DEMO_DIR" && \
+    DEMO_VERSION="$DEMO_VERSION" \
     PAGERLANE_ROOT="$ROOT" \
     OTEL_COLLECTOR_CONFIG_EXTRAS="$ROOT/deploy/demo/otelcol-config-extras.yml" \
     docker compose \
