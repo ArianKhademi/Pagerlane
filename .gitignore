@@ -18,3 +18,4 @@ study-data/
 __pycache__/
 *.tsbuildinfo
 .signalyard/
+.rigforge/
