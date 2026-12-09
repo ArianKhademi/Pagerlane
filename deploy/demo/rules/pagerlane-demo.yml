@@ -7,15 +7,19 @@ groups:
       # paymentFailure, cartFailure, productCatalogFailure, adFailure, ...
       # Per endpoint, so a fault on one operation (productCatalogFailure fails
       # GetProduct for one product id) is not diluted by healthy ones.
+      # flagd's EventStream is a long-lived server stream that ends with an
+      # error status whenever a client restarts or flagd reloads; on the full
+      # demo it raised a ServiceHighErrorRate alert for flagd right after a
+      # flag write, which is noise (and gives the study scenario away).
       - alert: ServiceHighErrorRate
         expr: |
           (
-            sum by (service_name, deployment_environment, span_name) (rate(traces_span_metrics_calls_total{span_kind=~"SPAN_KIND_SERVER|SPAN_KIND_CONSUMER", status_code="STATUS_CODE_ERROR"}[2m]))
+            sum by (service_name, deployment_environment, span_name) (rate(traces_span_metrics_calls_total{span_kind=~"SPAN_KIND_SERVER|SPAN_KIND_CONSUMER", span_name!~".*/EventStream", status_code="STATUS_CODE_ERROR"}[2m]))
             /
-            sum by (service_name, deployment_environment, span_name) (rate(traces_span_metrics_calls_total{span_kind=~"SPAN_KIND_SERVER|SPAN_KIND_CONSUMER"}[2m]))
+            sum by (service_name, deployment_environment, span_name) (rate(traces_span_metrics_calls_total{span_kind=~"SPAN_KIND_SERVER|SPAN_KIND_CONSUMER", span_name!~".*/EventStream"}[2m]))
           ) > 0.05
           and
-          sum by (service_name, deployment_environment, span_name) (rate(traces_span_metrics_calls_total{span_kind=~"SPAN_KIND_SERVER|SPAN_KIND_CONSUMER"}[2m])) > 0.02
+          sum by (service_name, deployment_environment, span_name) (rate(traces_span_metrics_calls_total{span_kind=~"SPAN_KIND_SERVER|SPAN_KIND_CONSUMER", span_name!~".*/EventStream"}[2m])) > 0.02
         for: 1m
         labels:
           severity: critical
