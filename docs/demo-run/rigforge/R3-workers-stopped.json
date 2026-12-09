@@ -1,0 +1,44 @@
+{
+  "inject": "python3 scripts/scenarios/rigforge.py inject R3",
+  "expected_alert": "RigforgeQueueBacklog",
+  "service": null,
+  "inject_started": "2026-12-09T16:09:32.511473+00:00",
+  "flip": "2026-12-09T16:09:32.511473+00:00",
+  "inject_returned": "2026-12-09T16:09:35.445934+00:00",
+  "alerts_before": [
+    [
+      "RigforgeDeadLetters",
+      null,
+      null
+    ],
+    [
+      "RigforgeStageLatencyRegression",
+      null,
+      null
+    ]
+  ],
+  "all_alerts_seen": [
+    {
+      "labels": {
+        "alertname": "RigforgeQueueBacklog",
+        "owner": "rigforge-pipeline",
+        "severity": "warning",
+        "stream": "jobs"
+      },
+      "startsAt": "2026-12-09T16:19:42.850Z",
+      "first_seen": "2026-12-09T16:19:46.486107+00:00"
+    }
+  ],
+  "match": {
+    "labels": {
+      "alertname": "RigforgeQueueBacklog",
+      "owner": "rigforge-pipeline",
+      "severity": "warning",
+      "stream": "jobs"
+    },
+    "startsAt": "2026-12-09T16:19:42.850Z",
+    "first_seen": "2026-12-09T16:19:46.486107+00:00"
+  },
+  "flip_to_startsAt_s": 610.3,
+  "flip_to_first_seen_s": 614.0
+}
