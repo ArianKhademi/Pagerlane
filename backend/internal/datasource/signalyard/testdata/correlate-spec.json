@@ -1,0 +1,32 @@
+{
+  "query": {"service.name": "checkout", "start": "2026-12-07T15:00:00Z", "end": "2026-12-07T15:15:00Z",
+            "limits": {"traces": 100, "spans": 5000, "logs": 2000, "series": 0}},
+  "traces": [
+    {"trace_id": "4bf92f3577b34da6a3ce929d0e0e4736", "services": ["checkout", "payment"], "spans": [
+      {"@timestamp": "2026-12-07T15:10:00.100Z", "end_timestamp": "2026-12-07T15:10:00.130Z", "duration_ns": 30000000,
+       "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736", "span_id": "00f067aa0ba902b8", "parent_span_id": "a2fb4a1d1a96d312",
+       "name": "oteldemo.PaymentService/Charge", "kind": "server", "status_code": "error", "status_message": "invalid token",
+       "service.name": "payment", "deployment.environment": "signalyard", "attributes": {"rpc.method": "Charge", "retry": 2}},
+      {"@timestamp": "2026-12-07T15:10:00.050Z", "duration_ns": 120000000,
+       "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736", "span_id": "a2fb4a1d1a96d312", "parent_span_id": "",
+       "name": "POST /api/checkout", "kind": "server", "status_code": "unset", "service.name": "checkout"}
+    ]},
+    {"trace_id": "5cf92f3577b34da6a3ce929d0e0e4737", "services": ["checkout"], "spans": [
+      {"@timestamp": "2026-12-07T15:12:00Z", "duration_ns": 8000000, "trace_id": "5cf92f3577b34da6a3ce929d0e0e4737",
+       "span_id": "b2fb4a1d1a96d313", "name": "POST /api/checkout", "kind": "server", "status_code": "ok", "service.name": "checkout"}
+    ]}
+  ],
+  "logs": [
+    {"@timestamp": "2026-12-07T15:10:00.120Z", "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736", "span_id": "a2fb4a1d1a96d312",
+     "severity_text": "ERROR", "severity_number": 17, "body": "charge failed: invalid token", "service.name": "checkout"},
+    {"@timestamp": "2026-12-07T15:11:00Z", "trace_id": "", "span_id": "", "severity_text": "WARN", "body": "retrying payment", "service.name": "checkout"},
+    {"@timestamp": "2026-12-07T15:12:00Z", "trace_id": "", "span_id": "", "severity_text": "INFO", "severity_number": 9, "body": "order placed", "service.name": "checkout"}
+  ],
+  "metrics": [
+    {"labels": {"__name__": "http_server_requests_total", "service_name": "checkout", "k8s_pod": "checkout-6c9f-abcde"},
+     "samples": [[1796655600, "12"], [1796655660, "15"]]}
+  ],
+  "truncated": [],
+  "partial": false,
+  "warnings": []
+}

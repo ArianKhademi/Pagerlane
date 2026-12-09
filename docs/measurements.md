@@ -134,3 +134,185 @@ Screenshots of each incident view: [docs/img/demo-run/](img/demo-run/).
 * Smaller: repeated axis labels at low values, "no data" instead of 0% for
   endpoints without errors, pluralisation, an abandoned study attempt
   reported as incomplete, `make-gif.sh` failing on macOS.
+
+## Rigforge and Signalyard, 2026-12-09
+
+Same Mac and Docker VM (13,958 MiB). One stack at a time: Signalyard's kind
+cluster was stopped before Rigforge's compose stack started, and that stack
+was stopped before the OpenTelemetry Demo started. Rigforge's own kind
+cluster (`rigforge-control-plane`, ~2.7 GiB) and an unrelated `open-webui`
+container were running throughout; they belong to other projects.
+
+### Adapter tests
+
+| Result | Command |
+|---|---|
+| Signalyard adapter: 11 of 11 unit tests passed, one of them on a response recorded from Signalyard's `/v1/correlate` | `cd backend && go test -count=1 -v ./internal/datasource/signalyard/` |
+| Loki adapter: 7 of 7 unit tests passed, one of them on a response recorded from Rigforge's Loki | `cd backend && go test -count=1 -v ./internal/datasource/loki/` |
+| Signalyard live test passed: 20 failing traces for payment (one with 5 spans across checkout, frontend, payment), 50 ERROR logs, log → trace → logs resolved | `PAGERLANE_SIGNALYARD=1 go test -count=1 -v ./internal/datasource/livetest/ -run Signalyard` (Signalyard on kind, synthload with `paymentFailure` on) |
+| Loki live test passed: 5 rigforge-worker logs newest first; a trace_id lookup returned 4 logs from rigforge-api (1) and rigforge-worker (3); 0 WARN-or-above logs at that time | `PAGERLANE_RIGFORGE=1 go test -count=1 -v ./internal/datasource/livetest/ -run Loki` |
+| Whole backend: 95 top-level tests passed, 12 skipped (need a live stack or Postgres), 0 failed | `cd backend && go test -count=1 -v ./...` |
+
+### Signalyard: one incident fed by the unified query
+
+synthload (`-metrics`, 4 rps) sent OTLP to Signalyard's Collector for 10
+minutes, then `paymentFailure` was set to 50%. Signalyard has no alerting,
+so a Prometheus that remote-reads Signalyard's Prometheus evaluated
+`ServiceHighErrorRate` (`deploy/signalyard/compose.yaml`).
+
+| Measure | Value | Source |
+|---|---|---|
+| Flip → alert `startsAt` (payment) | 81.4 s | `docs/demo-run/signalyard/paymentFailure.json` |
+| Flip → Pagerlane first saw it | 100.2 s | same file |
+| Incident view | error ratio 32.1% in the anomaly window vs 10.3% baseline; lead: the flag flip; top error log ×196 "Payment request failed. Invalid token."; 20 failing traces from `/v1/correlate` | `docs/img/signalyard/payment-incident.png` |
+
+The baseline is not clean: the remote-read Prometheus also saw an earlier
+3-minute test injection about 15 minutes before, which is inside the
+baseline window (visible in the chart).
+
+### Rigforge: faults that are not changes
+
+Pagerlane on :8089 with `deploy/pagerlane.rigforge.yaml`, one job a minute
+for about 9 hours before R2 and R3 (R1 ran after 2 minutes). Measured with
+`scripts/measure_alert_latency.py --inject`.
+
+| Scenario | Inject (UTC) | Inject → alert `startsAt` | → Pagerlane saw it | Root cause visible in Pagerlane | File |
+|---|---|---|---|---|---|
+| R1 Redis restart | 06:57:47 | 5.3 s | 5.4 s | yes: Redis uptime chart resets; "worker loop error" ×2 | `docs/demo-run/rigforge/R1-redis-restart.json` |
+| R2 object storage resets connections | 16:05:18 | 94.7 s | 95.3 s | yes, after a fix: top error log carries `botocore.exceptions.ConnectionClosedError` (×17) | `docs/demo-run/rigforge/R2-object-storage-resets.json` |
+| R3 workers stopped | 16:09:32 | 610.3 s (rule has `for: 10m`) | 614.0 s | yes, after a fix: "seconds since a worker last read the stream" climbs from the anomaly start; running worker containers drop to 0 | `docs/demo-run/rigforge/R3-workers-stopped.json` |
+
+`rigforge.py reset` after R3 drained 19 queued jobs; the queue was idle
+1.5 minutes after the workers restarted.
+
+### Defects found on Rigforge and Signalyard
+
+Fixed in Pagerlane:
+
+* **The cause of R2 was not on screen.** The worker logs "job ... attempt N
+  failed" and puts the cause in the OTel exception attributes, which
+  Pagerlane dropped. Log records now keep `exception.type: message`, and
+  log groups split by it.
+* **R3's anomaly window started ten minutes late.** The backlog rule has
+  `for: 10m`; without an error-ratio start the window began at the alert
+  minus the rate window. It now starts where the rule's own condition began
+  to hold.
+* **A misleading consumers chart.** `redis_stream_group_consumers` stayed
+  at 2 with both workers stopped (consumers stay registered). Replaced by
+  running worker containers (cAdvisor; it drops about 5 minutes after the
+  stop) and seconds since a worker last read the stream (climbs at once).
+* **Rigforge's alerts have no `service_name`**, so the incident view had no
+  service. `alert_services` in the config names one per alert; the Alerts
+  list marks it as mapped by config.
+* **Latency was meaningless on Rigforge** (below). It is read from
+  Rigforge's job histograms instead of span metrics.
+
+Found in the other projects, reported, not changed (they are their repos):
+
+* **Rigforge: span metric buckets are nanoseconds.** The Collector's
+  `spanmetrics` buckets are written as bare numbers (`[0.005, 0.01, ...]`),
+  which it parses as durations in nanoseconds: every span lands in `+Inf`
+  (`traces_span_metrics_duration_seconds_bucket` has `le` 1e-09 ... 1.6e-07).
+  Fix there: `[5ms, 10ms, ...]`.
+* **Rigforge: no `service_name` on its alert rules** (they route on
+  `owner`), a gap against docs/conventions.md.
+* **Rigforge: Grafana's port 3000** collides with any other local app on
+  3000; here it ran as a copy of the same image on :13000.
+* **Signalyard's query API** has no alerts, no PromQL, no error or severity
+  filter and no search across services: Pagerlane uses it for traces and
+  logs only, filters errors and severity itself, and reads metrics and
+  alerts from Signalyard's Prometheus and an Alertmanager it adds.
+
+### OpenTelemetry Demo: Grafana baseline and S1 re-run
+
+The demo was started again (`scripts/demo-up.sh`, 16:24Z) after Rigforge's
+stack was stopped.
+
+| Check | Result | Source |
+|---|---|---|
+| Anonymous Explore, healthy system, last hour | Prometheus 200 (6 frames), Tempo 200 (0 error traces, as expected), Jaeger 200 (14 traces), OpenSearch 200 (6 ERROR logs); no login wall, no query error | `docs/img/grafana-baseline/demo-healthy/check.json` |
+| S1 re-run: flip → `startsAt` (payment) | 180.1 s (first run: 100.1 s); Pagerlane saw it at 195.3 s | `docs/demo-run/S1-recheck.json` |
+| Same moment in Grafana | Explore: Prometheus 12 frames, Tempo 7 error traces, Jaeger 37 traces, OpenSearch 9 ERROR logs; Grafana's Alertmanager view lists the same 2 firing alerts as Pagerlane (ServiceHighErrorRate on payment and checkout) | `docs/img/grafana-baseline/demo-S1/check.json` |
+| Pagerlane lead on S1 | "Feature flag paymentFailure changed from "off" to "50%"" | `docs/img/scenarios/S1-payment-incident.png` |
+
+Rigforge's Grafana (Grafana 13.0.14, anonymous Viewer with Explore) was
+checked the same way: Prometheus, Tempo and Loki answered 200 with data on
+a healthy system and during R2, and its Alertmanager view listed the same
+alerts as Pagerlane (RigforgeDeadLetters and two
+RigforgeStageLatencyRegression): `docs/img/grafana-baseline/rigforge-*`.
+The `explore_error_text` field in those two Rigforge files came from an
+earlier version of the script that matched the word "error" anywhere on
+the page (it matched Loki's level legend); the screenshots show no error.
+The demo's Grafana gives anonymous users the Admin role (its own
+grafana.ini), Rigforge's the Viewer role with Explore.
+
+### Docker lock windows for the results above (checked 2026-12-09)
+
+The VM is shared with Signalyard and Rigforge (CLAUDE.md). Each result
+above was taken while `~/.docker-vm.lock` said `pagerlane`, as the earlier
+run's own commands and its lock guard's log show. Those locks were written
+by hand, not with the shared script, but in each case the file was checked
+to be absent first, and neither Signalyard's nor Rigforge's logs show a lock
+of theirs before 16:50Z.
+
+| Lock held (UTC) | Results |
+|---|---|
+| 06:31:17 – 06:59:11 | Signalyard paymentFailure 50% (flip 06:52:53, 81.4 s); R1 Redis restart (flip 06:57:47, 5.3 s); Rigforge Grafana check, healthy (06:57:37) |
+| 16:04:43 – 16:42:28 | R2 (flip 16:05:18, 94.7 s); Rigforge Grafana check during R2 (16:09:28); R3 (flip 16:09:32, 610.3 s); demo Grafana check, healthy (16:29:20); S1 re-run (flip 16:36:43, 180.1 s); demo Grafana check during S1 (16:40:52) |
+
+From 06:59:11 to 16:04:43 Pagerlane's Rigforge setup (Rigforge's compose
+stack, `pagerlane-rigforge-grafana` and the job trickle) kept running with
+no lock. No result above comes from that window, and the Signalyard and
+Rigforge session logs show no lock of theirs in it. Between 16:55 and 17:38 the earlier run only polled
+`docker ps`; it measured nothing.
+
+### Rigforge Grafana re-check (18:22Z)
+
+Lock taken with the shared script at 18:09:55Z. Rigforge's compose
+containers were started (`docker start`, 18:10:45Z; not `rigforge-grafana-1`,
+whose port 3000 is taken), then `scripts/rigforge-up.sh` (job trickle, one a
+minute) and `scripts/rigforge-grafana.sh up` (18:11:41Z). After 10 minutes of
+trickle (containers 10.0–10.9 GiB of the VM's 13.6 GiB, Signalyard's idle
+kind node included), the check ran at 18:22:13Z
+(`docs/img/grafana-baseline/rigforge-recheck/check.json`):
+
+| Check | Result |
+|---|---|
+| Anonymous visitor | Grafana 13.0.14, `role: Viewer`, `signedIn: false`, `anonymousEnabled: true`, Explore opens with no login wall |
+| Prometheus (stream lag) | 200, 1 frame, 23 rows, 28 ms |
+| Tempo (rigforge-worker traces) | 200, 1 frame, 11 rows, 53 ms |
+| Loki (rigforge-worker logs) | 200, 1 frame, 35 rows, 35 ms |
+| Alertmanager view | 200, nothing firing; Alertmanager's own API and Pagerlane's `/api/alerts` also empty |
+
+No Rigforge container restarted or was OOM-killed. Queue: lag 0, pending
+0, both workers running (11 dead letters left from earlier runs). Everything
+was stopped at 18:22:57Z and the lock released (status `free`).
+
+An earlier role-only check at 17:43Z (Rigforge's stack stopped, so every
+data source failed with "no such host") is in commit 6b873ef.
+
+### Demo Grafana re-check (17:56Z)
+
+Lock taken with the shared script at 17:49:32Z. The demo (`scripts/demo-up.sh`)
+was ready at 17:50:24Z beside Signalyard's idle kind node; containers used
+11.0–11.4 GiB of the VM's 13.6 GiB from then to 17:55:51Z. Check at 17:56:32Z
+(`docs/img/grafana-baseline/demo-recheck/check.json`):
+
+| Check | Result |
+|---|---|
+| Anonymous visitor | Grafana 13.1.0, `role: Viewer`, `signedIn: false`, `anonymousEnabled: true`, Explore opens with no login wall |
+| Prometheus (webstore-metrics) | 200, 8 frames, 34 rows, 167 ms |
+| Tempo (pagerlane-tempo, payment errors) | 200, 1 frame, 0 rows (no payment error traces) |
+| Jaeger (webstore-traces, payment) | 200, 1 frame, 1 row |
+| OpenSearch (webstore-logs, ERROR) | 200, 1 frame, 350 rows, 1635 ms |
+| Alertmanager view | 200, 6 firing ServiceHighErrorRate: frontend GET /api/products/index, /api/products/[productId]/index, /api/recommendations and POST /api/checkout at 100%; frontend-proxy GET 20.4%, POST 7.9% |
+
+Role and data sources work as the baseline needs, but the demo was **not
+healthy**. With every flag off, `product-catalog` and `checkout` were being
+OOM-killed at the demo's own 20 MiB memory limits (Docker events: `oom`, then
+`die` exit 137). By 17:57:05Z `product-catalog` had restarted 21 times and
+`checkout` 10 times, so the frontend failed its calls and the alerts above
+fired. That is a demo-side problem, not a Grafana one. Before this check
+counts as a healthy baseline, those limits need looking at (the earlier
+16:29Z healthy check did not show it). The demo was brought down at 17:57Z,
+which released the lock (status `free` at 17:57:28Z).

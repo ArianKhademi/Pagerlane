@@ -37,6 +37,11 @@ test("alert to root cause to mitigation to review export", async ({ page, browse
   await expect(page.getByTestId("incident-title")).toBeVisible();
   await expect(page.getByTestId("tile-error")).toContainText("%");
   await expect(page.getByTestId("leads")).toContainText("Anomaly window");
+  // The change lead names this fault's flag or says no related change
+  // happened; it never offers another service's flag.
+  const lead = page.getByTestId("lead-change");
+  await expect(lead).toContainText(new RegExp(`${flag}|No flag flip or deploy`));
+  await expect(lead).not.toContainText(/cartFailure|productCatalogFailure|adHighCpu|kafkaQueueProblems/);
   test.info().annotations.push({ type: "incident_view_ms", description: String(Date.now() - opened) });
 
   // One click from a metric spike to the traces and logs in that window.

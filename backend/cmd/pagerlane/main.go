@@ -60,6 +60,9 @@ func printSchedule(args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := study.CheckTaskSet(cfg.Study.Scenarios); err != nil {
+		return err
+	}
 	w := csv.NewWriter(os.Stdout)
 	_ = w.Write([]string{"participant", "task_position", "scenario", "tool"})
 	for _, a := range study.BuildSchedule(cfg.Study.Scenarios, *n) {
@@ -95,6 +98,7 @@ func run(cfgPath, storeKind, staticDir string) error {
 	if err != nil {
 		return err
 	}
+	reg.SetAlertServices(cfg.AlertServices)
 
 	var st store.Store
 	var ping func(context.Context) error
@@ -155,10 +159,13 @@ func run(cfgPath, storeKind, staticDir string) error {
 		Store: st, Incidents: inc, Flags: fp, Alerts: reg.Alerts(), Scaler: sc,
 		FlagServices: cfg.Flags.Services, Environment: cfg.Environment, Secret: secret,
 	}
-	an := &incident.Analyzer{Registry: reg, Store: st, Service: inc, Queries: cfg.Queries, Cfg: cfg.Analysis}
+	an := &incident.Analyzer{Registry: reg, Store: st, Service: inc, Queries: cfg.Queries, Cfg: cfg.Analysis, Charts: cfg.Charts}
 
 	var plan *study.Plan
 	if cfg.Study.Enabled {
+		if err := study.CheckTaskSet(cfg.Study.Scenarios); err != nil {
+			return err
+		}
 		plan = study.NewPlan(cfg.Study.Scenarios, 5)
 	}
 

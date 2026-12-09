@@ -7,6 +7,7 @@
 #   DEMO_VERSION=3.1.0 scripts/demo-up.sh
 source "$(dirname "$0")/lib.sh"
 need git; need docker
+lock_hold # kept until scripts/demo-down.sh
 
 if [ ! -d "$DEMO_DIR/.git" ]; then
   mkdir -p "$(dirname "$DEMO_DIR")"

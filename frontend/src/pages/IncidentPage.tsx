@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { activeStudy, api, ApiError } from "../lib/api";
 import { useIncidentEvents, useLoad, useNow, useShortcuts, useUser, type LiveEvent } from "../lib/hooks";
@@ -17,6 +17,18 @@ function sigFmt(x: number) {
   if (x === 0) return "0";
   const a = Math.abs(x);
   return a >= 100 ? x.toFixed(0) : a >= 1 ? x.toFixed(1) : x.toPrecision(2);
+}
+
+// Formats for configured charts, by their unit.
+function unitFmt(unit: string): (x: number) => string {
+  switch (unit) {
+    case "ratio": return (x) => pct(x, 1);
+    case "ms": return ms;
+    case "seconds": return (x) => (x >= 120 ? `${(x / 60).toFixed(1)} min` : `${sigFmt(x)} s`);
+    case "per_second": return (x) => `${sigFmt(x)}/s`;
+    case "bytes": return (x) => (x >= 1 << 30 ? `${(x / (1 << 30)).toFixed(1)} GiB` : `${(x / (1 << 20)).toFixed(0)} MiB`);
+    default: return sigFmt;
+  }
 }
 
 function plural(n: number, word: string) {
@@ -57,6 +69,7 @@ function LogGroups({ groups, onTrace }: { groups: LogGroup[]; onTrace: (id: stri
           <details className="mt-1 text-xs">
             <summary className="muted cursor-pointer">Latest line and traces</summary>
             <p className="mono mt-1 break-words">{g.sample.body}</p>
+            {g.sample.exception && <p className="mono mt-1 break-words" data-testid="log-exception">exception: {g.sample.exception}</p>}
             <div className="mt-1 flex flex-wrap gap-2">
               {(g.trace_ids ?? []).map((t) => <button key={t} className="mono underline" onClick={() => onTrace(t)}>trace {t.slice(0, 8)}…</button>)}
             </div>
@@ -174,15 +187,10 @@ export function IncidentPage({ meta }: { meta?: Meta }) {
     { key: "Escape", handler: () => setFocus(null) },
   ]);
 
-  const topChange = useMemo(() => {
-    const ch = v?.changes ?? [];
-    // The latest change at or shortly before the anomaly start is the lead.
-    // Changes after it (often the mitigation itself) are not "just before".
-    if (!v) return undefined;
-    const start = new Date(v.window.anomaly_start).getTime();
-    const before = ch.filter((c) => new Date(c.at).getTime() <= start + 60000);
-    return before[before.length - 1];
-  }, [v]);
+  // The backend picks the lead: only a change on this service or a
+  // dependency in its failing traces, shortly before the anomaly. It never
+  // falls back to an unrelated change.
+  const topChange = v?.lead?.change ?? undefined;
 
   const submitRootCause = async () => {
     setRcErr(undefined);
@@ -268,10 +276,10 @@ export function IncidentPage({ meta }: { meta?: Meta }) {
             <div className="card mt-3 p-3 text-sm" data-testid="leads">
               <p>
                 <strong>{TERMS.anomalyWindow}:</strong> <span className="num">{time(w.anomaly_start)} – {time(w.anomaly_end)}</span> ({duration(anomalyMs)}).{" "}
-                <span className="muted">{w.anomaly_source === "metric" ? `Start found where the error ratio crossed ${pct(w.threshold)} (baseline ${pct(w.baseline)}).` : "No clear start in the error ratio; using the alert start minus the rule's rate window."}</span>
+                <span className="muted">{w.anomaly_source === "metric" ? `Start found where the error ratio crossed ${pct(w.threshold)} (baseline ${pct(w.baseline)}).` : w.anomaly_source === "signal" ? "Start found where the alert rule's own condition began to hold, before it fired." : "No clear start in the error ratio; using the alert start minus the rule's rate window."}</span>
               </p>
               {v.alert_signal && (v.alert_signal.points ?? []).length > 0 && <p className="mt-1"><strong>Alert signal:</strong> <span className="num">{sigFmt((v.alert_signal.points ?? [])[(v.alert_signal.points ?? []).length - 1].v)}</span> now, fires when {v.alert_signal.op} <span className="num">{sigFmt(v.alert_signal.threshold)}</span> (chart under System state).</p>}
-              <p className="mt-1"><strong>Change just before:</strong> {topChange ? <span>{topChange.summary} <span className="muted">({dateTime(topChange.at)})</span></span> : <span className="muted">no flag flips or deploys recorded in the 2 hours before the anomaly.</span>}</p>
+              <p className="mt-1" data-testid="lead-change"><strong>Change just before:</strong> {topChange ? <span>{topChange.summary} <span className="muted">({dateTime(topChange.at)}{topChange.service_name ? `, ${topChange.service_name}` : ""})</span></span> : <span>{v.lead?.note ?? "No flag flip or deploy before the anomaly."}</span>}</p>
               <p className="mt-1"><strong>Top error log:</strong> {v.log_groups?.[0] ? <span className="mono text-xs">{v.log_groups[0].count}× {v.log_groups[0].pattern}</span> : <span className="muted">none in the anomaly window.</span>}</p>
             </div>
           </section>
@@ -321,6 +329,18 @@ export function IncidentPage({ meta }: { meta?: Meta }) {
                 <LineChart id="c-sig" title={`Alert signal (${incident.alertname})`} points={v.alert_signal.points} fmt={sigFmt} tickFmt={sigFmt} start={w.start} end={w.end}
                   anomalyStart={w.anomaly_start} anomalyEnd={w.anomaly_end} baseline={v.alert_signal.threshold} baselineLabel={`Fires when ${v.alert_signal.op}`} selected={focus} onSelect={selectAt} />
                 <p className="muted mt-1 text-xs">The rule's own query: <code className="mono break-all">{v.alert_signal.expr}</code></p>
+              </div>
+            )}
+            {!!v.charts?.length && (
+              <div className="mb-4 grid gap-4 xl:grid-cols-2" data-testid="config-charts">
+                {v.charts.map((c, i) => (
+                  <div key={c.title}>
+                    <LineChart id={`c-x${i}`} title={c.title} points={c.points} fmt={unitFmt(c.unit)} tickFmt={unitFmt(c.unit)} start={w.start} end={w.end}
+                      anomalyStart={w.anomaly_start} anomalyEnd={w.anomaly_end} selected={focus} onSelect={selectAt} />
+                    {c.error ? <p className="mt-1 text-xs" style={{ color: "var(--critical)" }}>Could not load: {c.error}</p>
+                      : <p className="muted mt-1 text-xs">Query: <code className="mono break-all">{c.query}</code></p>}
+                  </div>
+                ))}
               </div>
             )}
             <div className="grid gap-4 xl:grid-cols-2">
