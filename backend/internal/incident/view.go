@@ -203,17 +203,30 @@ func (a *Analyzer) Build(ctx context.Context, id int64) (*View, error) {
 		v.Sections["metrics"] = Section{OK: false, Error: "no metrics source or the alert has no service_name label",
 			Hint: "Add a service_name label to the alert rule so Pagerlane knows which service to show."}
 	}
-	if w.AnomalySource != "metric" {
-		// No clear start in the metric: the alert fired on a rate over
-		// MinRateRange, so the evidence starts about that long before it.
-		w.AnomalyStart = in.AlertStartsAt.Add(-a.Cfg.MinRateRange)
+	// The alert rule's own signal is needed for the window when the error
+	// ratio shows nothing (a queue, a restart, CPU), so it is read first.
+	var sig *AlertSignal
+	if m != nil {
+		sig = a.alertSignal(ctx, m, in.ID, in.AlertFingerprint, in.Labels, w.Start, w.End, w.Step)
 	}
-	if w.AnomalySource == "metric" && (in.ImpactStart == nil || !in.ImpactStart.Equal(w.AnomalyStart)) && a.Service != nil {
+	if w.AnomalySource != "metric" {
+		if t, ok := SignalStart(sig, in.AlertStartsAt); ok && t.Before(in.AlertStartsAt.Add(-a.Cfg.MinRateRange)) {
+			// The rule's condition held for a while before it fired
+			// (its "for:"); the anomaly starts when it began to hold.
+			w.AnomalyStart, w.AnomalySource = t, "signal"
+		} else {
+			// No clear start: the alert fired on a rate over
+			// MinRateRange, so the evidence starts about that long before it.
+			w.AnomalyStart = in.AlertStartsAt.Add(-a.Cfg.MinRateRange)
+		}
+	}
+	if w.AnomalySource != "alert" && (in.ImpactStart == nil || !in.ImpactStart.Equal(w.AnomalyStart)) && a.Service != nil {
 		_ = a.Service.SetImpactStart(ctx, in.ID, w.AnomalyStart)
 		t := w.AnomalyStart
 		v.Incident.ImpactStart = &t
 	}
 	v.Window = w
+	v.AlertSignal = sig
 
 	baseEnd := w.AnomalyStart.Add(-a.Cfg.BaselineGap / 2)
 	baseRange := baseEnd.Sub(w.Start)
@@ -254,10 +267,6 @@ func (a *Analyzer) Build(ctx context.Context, id int64) (*View, error) {
 		run(func() {
 			cs := a.charts(ctx, m, in.AlertName, svc, w)
 			set(func() { v.Charts = cs })
-		})
-		run(func() {
-			sig := a.alertSignal(ctx, m, in.ID, in.AlertFingerprint, in.Labels, w.Start, w.End, w.Step)
-			set(func() { v.AlertSignal = sig })
 		})
 		run(func() {
 			eps, err := a.endpoints(ctx, m, svc, w.AnomalyEnd, a.rng(anomRange), baseEnd, a.rng(baseRange))

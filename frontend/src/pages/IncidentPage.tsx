@@ -276,7 +276,7 @@ export function IncidentPage({ meta }: { meta?: Meta }) {
             <div className="card mt-3 p-3 text-sm" data-testid="leads">
               <p>
                 <strong>{TERMS.anomalyWindow}:</strong> <span className="num">{time(w.anomaly_start)} – {time(w.anomaly_end)}</span> ({duration(anomalyMs)}).{" "}
-                <span className="muted">{w.anomaly_source === "metric" ? `Start found where the error ratio crossed ${pct(w.threshold)} (baseline ${pct(w.baseline)}).` : "No clear start in the error ratio; using the alert start minus the rule's rate window."}</span>
+                <span className="muted">{w.anomaly_source === "metric" ? `Start found where the error ratio crossed ${pct(w.threshold)} (baseline ${pct(w.baseline)}).` : w.anomaly_source === "signal" ? "Start found where the alert rule's own condition began to hold, before it fired." : "No clear start in the error ratio; using the alert start minus the rule's rate window."}</span>
               </p>
               {v.alert_signal && (v.alert_signal.points ?? []).length > 0 && <p className="mt-1"><strong>Alert signal:</strong> <span className="num">{sigFmt((v.alert_signal.points ?? [])[(v.alert_signal.points ?? []).length - 1].v)}</span> now, fires when {v.alert_signal.op} <span className="num">{sigFmt(v.alert_signal.threshold)}</span> (chart under System state).</p>}
               <p className="mt-1" data-testid="lead-change"><strong>Change just before:</strong> {topChange ? <span>{topChange.summary} <span className="muted">({dateTime(topChange.at)}{topChange.service_name ? `, ${topChange.service_name}` : ""})</span></span> : <span>{v.lead?.note ?? "No flag flip or deploy before the anomaly."}</span>}</p>

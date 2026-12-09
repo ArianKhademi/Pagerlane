@@ -323,3 +323,31 @@ func TestGroupLogsSplitsByException(t *testing.T) {
 		t.Errorf("pattern = %q", gs[0].Pattern)
 	}
 }
+
+func TestSignalStartFindsWhenTheRuleBeganToHold(t *testing.T) {
+	var pts []ds.Point
+	// Lag 0 for 10 minutes, then climbing above 5 from minute 12; the
+	// rule ("for: 10m") fires at minute 22.
+	for i := 0; i < 25; i++ {
+		v := 0.0
+		if i >= 11 {
+			v = float64(i - 5)
+		}
+		pts = append(pts, ds.Point{T: anomaly.Add(time.Duration(i) * time.Minute), V: v})
+	}
+	s := &AlertSignal{Op: ">", Threshold: 5, Points: pts}
+	got, ok := SignalStart(s, anomaly.Add(22*time.Minute))
+	if !ok || !got.Equal(anomaly.Add(11*time.Minute)) {
+		t.Errorf("start = %v %v, want minute 11", got, ok)
+	}
+	if _, ok := SignalStart(s, anomaly.Add(5*time.Minute)); ok {
+		t.Error("the condition does not hold at minute 5")
+	}
+	if _, ok := SignalStart(nil, anomaly); ok {
+		t.Error("nil signal")
+	}
+	// Alert start a moment before the first holding sample is still found.
+	if got, ok := SignalStart(s, anomaly.Add(10*time.Minute+30*time.Second)); !ok || !got.Equal(anomaly.Add(11*time.Minute)) {
+		t.Errorf("look-ahead: %v %v", got, ok)
+	}
+}
