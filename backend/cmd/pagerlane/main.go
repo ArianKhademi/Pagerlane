@@ -95,6 +95,7 @@ func run(cfgPath, storeKind, staticDir string) error {
 	if err != nil {
 		return err
 	}
+	reg.SetAlertServices(cfg.AlertServices)
 
 	var st store.Store
 	var ping func(context.Context) error

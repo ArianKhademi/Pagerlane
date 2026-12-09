@@ -15,6 +15,8 @@ export type Alert = {
   annotations: Record<string, string>;
   starts_at: string;
   silenced_by: string[] | null;
+  /** service_name came from Pagerlane's alert_services config, not the alert's labels. */
+  service_from_config?: boolean;
   incident_id?: number;
 };
 
