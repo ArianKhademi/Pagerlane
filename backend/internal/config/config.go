@@ -20,12 +20,19 @@ type Config struct {
 	ServiceName string               `yaml:"service_name"`
 	DataSources []ds.Config          `yaml:"datasources"`
 	Routing     map[ds.Signal]string `yaml:"routing"`
-	Queries     Queries              `yaml:"queries"`
-	Analysis    Analysis             `yaml:"analysis"`
-	Flags       FlagsConfig          `yaml:"flags"`
-	Scaler      ScalerConfig         `yaml:"scaler"`
-	Links       Links                `yaml:"links"`
-	Study       Study                `yaml:"study"`
+	// AlertServices names the service for alerts whose rules set no
+	// service_name label (alert name -> service.name). Such alerts are
+	// marked in the UI as mapped by config.
+	AlertServices map[string]string `yaml:"alert_services"`
+	Queries       Queries           `yaml:"queries"`
+	// Charts are extra System state charts for causes that are not in the
+	// request metrics (queue lag, consumers, a dependency's uptime).
+	Charts   []Chart      `yaml:"charts"`
+	Analysis Analysis     `yaml:"analysis"`
+	Flags    FlagsConfig  `yaml:"flags"`
+	Scaler   ScalerConfig `yaml:"scaler"`
+	Links    Links        `yaml:"links"`
+	Study    Study        `yaml:"study"`
 	// ActionSecret signs confirmation tokens. Set PAGERLANE_ACTION_SECRET.
 	ActionSecret string `yaml:"-"`
 }
@@ -43,6 +50,17 @@ type Queries struct {
 	ServiceVersions    string `yaml:"service_versions"`
 }
 
+// Chart is one extra System state chart. Query is a PromQL template over
+// {{.Service}} and {{.Range}} that should return one series (the first is
+// shown). Alerts limits it to incidents from those alert names; empty
+// means every incident.
+type Chart struct {
+	Title  string   `yaml:"title" json:"title"`
+	Query  string   `yaml:"query" json:"query"`
+	Unit   string   `yaml:"unit" json:"unit"` // count, ratio, seconds, ms, bytes, per_second
+	Alerts []string `yaml:"alerts" json:"-"`
+}
+
 // Analysis tunes the incident view.
 type Analysis struct {
 	// LeadTime is shown before the anomaly start.
@@ -58,6 +76,9 @@ type Analysis struct {
 	// least two samples of the slowest metric export interval.
 	MinRateRange time.Duration `yaml:"min_rate_range"`
 	LogLimit     int           `yaml:"log_limit"`
+	// ChangeLeadWindow is how long before the anomaly a flag flip or deploy
+	// may be and still be offered as "Change just before".
+	ChangeLeadWindow time.Duration `yaml:"change_lead_window"`
 }
 
 // FlagsConfig configures the feature flag provider.
@@ -91,15 +112,20 @@ type Study struct {
 	Scenarios []Scenario `yaml:"scenarios"`
 }
 
-// Scenario is one scripted incident.
+// Scenario is one scripted incident. A flag-flip scenario sets Flag and
+// Variant; any other sets Inject, the command that causes it. Environment
+// names the stack it runs on (each has its own Pagerlane and Grafana).
 type Scenario struct {
-	ID        string `yaml:"id" json:"id"`
-	Title     string `yaml:"title" json:"title"`
-	Flag      string `yaml:"flag" json:"flag"`
-	Variant   string `yaml:"variant" json:"variant"`
-	AlertName string `yaml:"alertname" json:"alertname"`
-	Service   string `yaml:"service" json:"service"`
-	RootCause string `yaml:"root_cause" json:"-"`
+	ID          string `yaml:"id" json:"id"`
+	Title       string `yaml:"title" json:"title"`
+	Environment string `yaml:"environment" json:"environment"`
+	Flag        string `yaml:"flag" json:"flag,omitempty"`
+	Variant     string `yaml:"variant" json:"variant,omitempty"`
+	Inject      string `yaml:"inject" json:"inject"`
+	Reset       string `yaml:"reset" json:"reset"`
+	AlertName   string `yaml:"alertname" json:"alertname"`
+	Service     string `yaml:"service" json:"service"`
+	RootCause   string `yaml:"root_cause" json:"-"`
 }
 
 // Defaults fills unset values.
@@ -154,6 +180,9 @@ func (c *Config) Defaults() {
 	}
 	if a.LogLimit == 0 {
 		a.LogLimit = 500
+	}
+	if a.ChangeLeadWindow == 0 {
+		a.ChangeLeadWindow = 30 * time.Minute
 	}
 	if c.Flags.PollInterval == 0 {
 		c.Flags.PollInterval = 10 * time.Second

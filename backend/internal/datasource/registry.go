@@ -1,6 +1,7 @@
 package datasource
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"sort"
@@ -51,7 +52,14 @@ func Types() []string {
 type Registry struct {
 	sources map[string]DataSource
 	routes  map[Signal]string
+	// alertServices maps an alert name to a service for alerts whose rule
+	// sets no service_name label (config: alert_services).
+	alertServices map[string]string
 }
+
+// SetAlertServices sets the alert name -> service map used for alerts
+// without a service_name label.
+func (r *Registry) SetAlertServices(m map[string]string) { r.alertServices = m }
 
 // Build creates every configured adapter and checks that each routed signal
 // points to an adapter that can serve it.
@@ -122,10 +130,37 @@ func (r *Registry) Metrics() MetricsSource {
 	return m
 }
 
-// Alerts returns the adapter routed for alerts, or nil.
+// Alerts returns the adapter routed for alerts, or nil. With an
+// alert_services map, alerts without a service_name label get the mapped
+// service, marked ServiceFromConfig.
 func (r *Registry) Alerts() AlertsSource {
 	a, _ := r.sources[r.routes[SignalAlerts]].(AlertsSource)
-	return a
+	if a == nil || len(r.alertServices) == 0 {
+		return a
+	}
+	return mappedAlerts{a, r.alertServices}
+}
+
+type mappedAlerts struct {
+	AlertsSource
+	m map[string]string
+}
+
+// MapAlertServices fills ServiceName from m for alerts that have none.
+func MapAlertServices(as []Alert, m map[string]string) []Alert {
+	for i := range as {
+		if as[i].ServiceName == "" {
+			if svc := m[as[i].Name]; svc != "" {
+				as[i].ServiceName, as[i].ServiceFromConfig = svc, true
+			}
+		}
+	}
+	return as
+}
+
+func (m mappedAlerts) Alerts(ctx context.Context, filter []Matcher, includeSilenced bool) ([]Alert, error) {
+	as, err := m.AlertsSource.Alerts(ctx, filter, includeSilenced)
+	return MapAlertServices(as, m.m), err
 }
 
 // Traces returns the adapter routed for traces, or nil.

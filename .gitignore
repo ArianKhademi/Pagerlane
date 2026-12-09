@@ -17,3 +17,5 @@ study-data/
 .DS_Store
 __pycache__/
 *.tsbuildinfo
+.signalyard/
+.rigforge/

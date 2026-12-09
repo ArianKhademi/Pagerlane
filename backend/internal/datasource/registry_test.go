@@ -2,7 +2,6 @@ package datasource_test
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -80,24 +79,42 @@ func TestSwapBackendsByConfigOnly(t *testing.T) {
 	}
 }
 
-func TestSignalyardStubServesEverySignalButReturnsNotImplemented(t *testing.T) {
-	cfgs := []ds.Config{{Name: "sy", Type: "signalyard", URL: "http://signalyard"}}
-	all := map[ds.Signal]string{ds.SignalMetrics: "sy", ds.SignalAlerts: "sy", ds.SignalTraces: "sy", ds.SignalLogs: "sy"}
-	r, err := ds.Build(cfgs, all, http.DefaultClient)
+type fixedAlerts struct{ as []ds.Alert }
+
+func (f fixedAlerts) Name() string                                   { return "am" }
+func (f fixedAlerts) Type() string                                   { return "fixed" }
+func (f fixedAlerts) Health(context.Context) error                   { return nil }
+func (f fixedAlerts) Silences(context.Context) ([]ds.Silence, error) { return nil, nil }
+func (f fixedAlerts) CreateSilence(context.Context, ds.Silence) (string, error) {
+	return "", nil
+}
+func (f fixedAlerts) Alerts(context.Context, []ds.Matcher, bool) ([]ds.Alert, error) {
+	out := make([]ds.Alert, len(f.as))
+	copy(out, f.as)
+	return out, nil
+}
+
+func TestAlertServicesFillOnlyMissingServiceNames(t *testing.T) {
+	ds.Register("fixed-alerts", func(ds.Config, *http.Client) (ds.DataSource, error) {
+		return fixedAlerts{[]ds.Alert{
+			{Name: "RigforgeDeadLetters"},
+			{Name: "RigforgeDeadLetters", ServiceName: "labelled"},
+			{Name: "Unmapped"},
+		}}, nil
+	})
+	r, err := ds.Build([]ds.Config{{Name: "am", Type: "fixed-alerts"}}, map[ds.Signal]string{ds.SignalAlerts: "am"}, http.DefaultClient)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := context.Background()
-	if _, err := r.Metrics().Query(ctx, "up", testTime); !errors.Is(err, ds.ErrNotImplemented) {
-		t.Errorf("metrics err = %v", err)
+	r.SetAlertServices(map[string]string{"RigforgeDeadLetters": "rigforge-worker"})
+	as, _ := r.Alerts().Alerts(context.Background(), nil, false)
+	if as[0].ServiceName != "rigforge-worker" || !as[0].ServiceFromConfig {
+		t.Errorf("unlabelled alert = %+v", as[0])
 	}
-	if _, err := r.Alerts().Alerts(ctx, nil, false); !errors.Is(err, ds.ErrNotImplemented) {
-		t.Errorf("alerts err = %v", err)
+	if as[1].ServiceName != "labelled" || as[1].ServiceFromConfig {
+		t.Errorf("a service_name label must win over config: %+v", as[1])
 	}
-	if _, err := r.Traces().GetTrace(ctx, "x"); !errors.Is(err, ds.ErrNotImplemented) {
-		t.Errorf("traces err = %v", err)
-	}
-	if _, err := r.Logs().SearchLogs(ctx, ds.LogQuery{}); !errors.Is(err, ds.ErrNotImplemented) {
-		t.Errorf("logs err = %v", err)
+	if as[2].ServiceName != "" || as[2].ServiceFromConfig {
+		t.Errorf("unmapped alert = %+v", as[2])
 	}
 }

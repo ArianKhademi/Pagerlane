@@ -15,6 +15,8 @@ export type Alert = {
   annotations: Record<string, string>;
   starts_at: string;
   silenced_by: string[] | null;
+  /** service_name came from Pagerlane's alert_services config, not the alert's labels. */
+  service_from_config?: boolean;
   incident_id?: number;
 };
 
@@ -69,7 +71,7 @@ export type AffectedService = { service_name: string; relation: "caller" | "depe
 
 export type Change = { id: number; at: string; kind: "flag" | "deploy"; service_name: string; summary: string; source: string; data: Record<string, unknown> };
 
-export type LogRecord = { timestamp: string; trace_id: string; span_id: string; severity_text: string; "service.name": string; body: string };
+export type LogRecord = { timestamp: string; trace_id: string; span_id: string; severity_text: string; "service.name": string; body: string; exception?: string };
 
 export type LogGroup = {
   pattern: string;
@@ -92,7 +94,7 @@ export type Window = {
   anomaly_start: string;
   anomaly_end: string;
   step_ns: number;
-  anomaly_source: "metric" | "alert";
+  anomaly_source: "metric" | "signal" | "alert";
   threshold: number;
   baseline: number;
 };
@@ -105,10 +107,14 @@ export type IncidentView = {
   request_rate: Metric;
   series: Record<string, Point[] | null>;
   scope?: string;
+  /** Extra charts from Pagerlane's config (queue lag, consumers, a dependency's uptime). */
+  charts?: { title: string; query: string; unit: string; points: Point[] | null; error?: string }[] | null;
   alert_signal?: { expr: string; op: string; threshold: number; points: Point[] | null } | null;
   endpoints: Endpoint[] | null;
   affected_services: AffectedService[] | null;
   changes: Change[] | null;
+  /** The related change just before the anomaly, or a note saying there was none. */
+  lead?: { change?: Change | null; note: string; window: string };
   log_groups: LogGroup[] | null;
   traces: TraceSummary[] | null;
   exemplars: Exemplar[] | null;
@@ -199,7 +205,7 @@ export type ReviewFacts = {
   actions_failed: number;
 };
 
-export type Scenario = { id: string; title: string; flag: string; variant: string; alertname: string; service: string };
+export type Scenario = { id: string; title: string; environment: string; flag?: string; variant?: string; inject: string; reset: string; alertname: string; service: string };
 export type Assignment = { participant: string; task_position: number; scenario: string; tool: "pagerlane" | "grafana" };
 export type StudySession = {
   id: number;

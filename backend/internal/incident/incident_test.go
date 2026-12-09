@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ArianKhademi/Pagerlane/backend/internal/config"
 	ds "github.com/ArianKhademi/Pagerlane/backend/internal/datasource"
 	"github.com/ArianKhademi/Pagerlane/backend/internal/live"
 	"github.com/ArianKhademi/Pagerlane/backend/internal/store"
@@ -274,5 +275,79 @@ func TestRenderScopedAddsSpanMatcher(t *testing.T) {
 	}
 	if q, _ := Render(tmpl, "cart", time.Minute); q != `x{service_name="cart"}` {
 		t.Errorf("unscoped: %s", q)
+	}
+}
+
+type rangeOnly struct {
+	ds.MetricsSource
+	got []string
+}
+
+func (r *rangeOnly) QueryRange(_ context.Context, q string, start, _ time.Time, _ time.Duration) ([]ds.Series, error) {
+	r.got = append(r.got, q)
+	return []ds.Series{{Points: []ds.Point{{T: start, V: 3}, {T: start.Add(time.Minute), V: math.NaN()}}}}, nil
+}
+
+func TestChartsApplyByAlertAndRenderService(t *testing.T) {
+	a := &Analyzer{Cfg: config.Analysis{MinRateRange: 2 * time.Minute}, Charts: []config.Chart{
+		{Title: "Lag", Query: `max(redis_stream_group_lag{stream="jobs"})`, Alerts: []string{"RigforgeQueueBacklog"}},
+		{Title: "Rate", Query: `sum(rate(x{service_name="{{.Service}}"}[{{.Range}}]))`},
+	}}
+	m := &rangeOnly{}
+	w := Window{Start: anomaly.Add(-time.Hour), End: anomaly, Step: time.Minute}
+	cs := a.charts(context.Background(), m, "RigforgeDeadLetters", "rigforge-worker", w)
+	if len(cs) != 1 || cs[0].Title != "Rate" || cs[0].Query != `sum(rate(x{service_name="rigforge-worker"}[120s]))` {
+		t.Fatalf("charts = %+v", cs)
+	}
+	if len(cs[0].Points) != 1 {
+		t.Errorf("NaN points should be dropped: %+v", cs[0].Points)
+	}
+	if cs = a.charts(context.Background(), m, "RigforgeQueueBacklog", "rigforge-worker", w); len(cs) != 2 {
+		t.Errorf("both charts apply to the backlog alert: %+v", cs)
+	}
+}
+
+func TestGroupLogsSplitsByException(t *testing.T) {
+	at := anomaly
+	recs := []ds.LogRecord{
+		{Timestamp: at, ServiceName: "w", Body: "job 1 attempt 1 failed", Exception: "ConnectionResetError: [Errno 104] Connection reset by peer"},
+		{Timestamp: at, ServiceName: "w", Body: "job 2 attempt 3 failed", Exception: "ConnectionResetError: [Errno 104] Connection reset by peer"},
+		{Timestamp: at, ServiceName: "w", Body: "job 3 attempt 1 failed", Exception: "ReadTimeoutError: read timed out"},
+		{Timestamp: at, ServiceName: "w", Body: "job 4 attempt 1 failed"},
+	}
+	gs := GroupLogs(recs, 10)
+	if len(gs) != 3 || gs[0].Count != 2 {
+		t.Fatalf("groups = %+v", gs)
+	}
+	if gs[0].Pattern != "job <n> attempt <n> failed · ConnectionResetError: [Errno <n>] Connection reset by peer" {
+		t.Errorf("pattern = %q", gs[0].Pattern)
+	}
+}
+
+func TestSignalStartFindsWhenTheRuleBeganToHold(t *testing.T) {
+	var pts []ds.Point
+	// Lag 0 for 10 minutes, then climbing above 5 from minute 12; the
+	// rule ("for: 10m") fires at minute 22.
+	for i := 0; i < 25; i++ {
+		v := 0.0
+		if i >= 11 {
+			v = float64(i - 5)
+		}
+		pts = append(pts, ds.Point{T: anomaly.Add(time.Duration(i) * time.Minute), V: v})
+	}
+	s := &AlertSignal{Op: ">", Threshold: 5, Points: pts}
+	got, ok := SignalStart(s, anomaly.Add(22*time.Minute))
+	if !ok || !got.Equal(anomaly.Add(11*time.Minute)) {
+		t.Errorf("start = %v %v, want minute 11", got, ok)
+	}
+	if _, ok := SignalStart(s, anomaly.Add(5*time.Minute)); ok {
+		t.Error("the condition does not hold at minute 5")
+	}
+	if _, ok := SignalStart(nil, anomaly); ok {
+		t.Error("nil signal")
+	}
+	// Alert start a moment before the first holding sample is still found.
+	if got, ok := SignalStart(s, anomaly.Add(10*time.Minute+30*time.Second)); !ok || !got.Equal(anomaly.Add(11*time.Minute)) {
+		t.Errorf("look-ahead: %v %v", got, ok)
 	}
 }

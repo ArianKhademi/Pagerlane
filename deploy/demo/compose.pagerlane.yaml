@@ -60,6 +60,10 @@ services:
     environment:
       - "GF_INSTALL_PLUGINS=grafana-opensearch-datasource"
       - "GOMEMLIMIT=900MiB"
+      # Study baseline: anonymous visitors get the same role as in Rigforge's
+      # Grafana, Viewer with Explore (the demo's grafana.ini says Admin).
+      - "GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer"
+      - "GF_USERS_VIEWERS_CAN_EDIT=true"
     volumes:
       - ${PAGERLANE_ROOT}/deploy/demo/grafana-datasources.yaml:/etc/grafana/provisioning/datasources/pagerlane.yaml:ro
 

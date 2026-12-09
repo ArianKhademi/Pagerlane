@@ -9,6 +9,11 @@
 // Charge calls that fail, exactly as in the demo; the other flags exist so
 // the flag list looks like the demo's, but have no effect.
 //
+// With -metrics it also exports two OTLP metrics per server span,
+// synthload.server.calls (counter: span.name, span.kind, status) and
+// synthload.server.duration (histogram, ms), for pipelines that store what
+// applications send but compute no span metrics of their own (Signalyard).
+//
 // The telemetry is synthetic. What realstack verifies is the pipeline
 // (collector transforms, spanmetrics names, Prometheus OTLP translation,
 // alert rules, Tempo and OpenSearch mappings) and Pagerlane's adapters and
@@ -34,9 +39,12 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc"
+	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
 	otellog "go.opentelemetry.io/otel/log"
+	"go.opentelemetry.io/otel/metric"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
@@ -132,11 +140,29 @@ type service struct {
 	name   string
 	tp     *sdktrace.TracerProvider
 	lp     *sdklog.LoggerProvider
+	mp     *sdkmetric.MeterProvider // nil without -metrics
 	tracer trace.Tracer
 	logger otellog.Logger
+	calls  metric.Int64Counter
+	dur    metric.Float64Histogram
 }
 
-func newService(ctx context.Context, name, endpoint, env string) (*service, error) {
+// serverDone records the -metrics instruments for a server span that
+// started at began; failed marks an error status.
+func (s *service) serverDone(ctx context.Context, span string, began time.Time, failed bool) {
+	if s.mp == nil {
+		return
+	}
+	status := "ok"
+	if failed {
+		status = "error"
+	}
+	attrs := metric.WithAttributes(attribute.String("span.name", span), attribute.String("span.kind", "server"), attribute.String("status", status))
+	s.calls.Add(ctx, 1, attrs)
+	s.dur.Record(ctx, float64(time.Since(began).Microseconds())/1000, attrs)
+}
+
+func newService(ctx context.Context, name, endpoint, env string, withMetrics bool) (*service, error) {
 	res, err := resource.New(ctx, resource.WithAttributes(
 		attribute.String("service.name", name),
 		attribute.String("service.version", "synthload-1"),
@@ -156,7 +182,26 @@ func newService(ctx context.Context, name, endpoint, env string) (*service, erro
 	}
 	tp := sdktrace.NewTracerProvider(sdktrace.WithResource(res), sdktrace.WithBatcher(te, sdktrace.WithBatchTimeout(2*time.Second)))
 	lp := sdklog.NewLoggerProvider(sdklog.WithResource(res), sdklog.WithProcessor(sdklog.NewBatchProcessor(le, sdklog.WithExportInterval(2*time.Second))))
-	return &service{name: name, tp: tp, lp: lp, tracer: tp.Tracer("synthload"), logger: lp.Logger("synthload")}, nil
+	svc := &service{name: name, tp: tp, lp: lp, tracer: tp.Tracer("synthload"), logger: lp.Logger("synthload")}
+	if withMetrics {
+		me, err := otlpmetricgrpc.New(ctx, otlpmetricgrpc.WithEndpoint(endpoint), otlpmetricgrpc.WithInsecure())
+		if err != nil {
+			return nil, err
+		}
+		// Cumulative temporality (the SDK default), which Prometheus remote
+		// write needs.
+		svc.mp = sdkmetric.NewMeterProvider(sdkmetric.WithResource(res),
+			sdkmetric.WithReader(sdkmetric.NewPeriodicReader(me, sdkmetric.WithInterval(10*time.Second))))
+		m := svc.mp.Meter("synthload")
+		if svc.calls, err = m.Int64Counter("synthload.server.calls", metric.WithDescription("Server spans by name and status")); err != nil {
+			return nil, err
+		}
+		if svc.dur, err = m.Float64Histogram("synthload.server.duration", metric.WithUnit("ms"),
+			metric.WithExplicitBucketBoundaries(5, 10, 25, 50, 100, 250, 500, 1000, 2500)); err != nil {
+			return nil, err
+		}
+	}
+	return svc, nil
 }
 
 func (s *service) log(ctx context.Context, sev otellog.Severity, sevText, body string) {
@@ -182,14 +227,17 @@ type app struct {
 
 // order runs one simulated checkout request.
 func (a *app) order(ctx context.Context) {
+	began := time.Now()
 	ctx, fe := a.frontend.tracer.Start(ctx, "POST /api/checkout", trace.WithSpanKind(trace.SpanKindServer),
 		trace.WithAttributes(attribute.String("http.request.method", "POST"), attribute.String("http.route", "/api/checkout")))
 	defer fe.End()
+	var err error
+	defer func() { a.frontend.serverDone(ctx, "POST /api/checkout", began, err != nil) }()
 	work(2*time.Millisecond, 3*time.Millisecond)
 
 	cctx, feClient := a.frontend.tracer.Start(ctx, "oteldemo.CheckoutService/PlaceOrder", trace.WithSpanKind(trace.SpanKindClient),
 		trace.WithAttributes(attribute.String("rpc.system", "grpc"), attribute.String("rpc.service", "oteldemo.CheckoutService")))
-	err := a.placeOrder(cctx)
+	err = a.placeOrder(cctx)
 	if err != nil {
 		feClient.SetStatus(codes.Error, err.Error())
 	}
@@ -204,15 +252,17 @@ func (a *app) order(ctx context.Context) {
 	fe.SetAttributes(attribute.Int("http.response.status_code", 200))
 }
 
-func (a *app) placeOrder(ctx context.Context) error {
+func (a *app) placeOrder(ctx context.Context) (err error) {
+	began := time.Now()
 	ctx, co := a.checkout.tracer.Start(ctx, "oteldemo.CheckoutService/PlaceOrder", trace.WithSpanKind(trace.SpanKindServer),
 		trace.WithAttributes(attribute.String("rpc.system", "grpc"), attribute.String("rpc.service", "oteldemo.CheckoutService")))
 	defer co.End()
+	defer func() { a.checkout.serverDone(ctx, "oteldemo.CheckoutService/PlaceOrder", began, err != nil) }()
 	work(5*time.Millisecond, 10*time.Millisecond)
 
 	pctx, coClient := a.checkout.tracer.Start(ctx, "oteldemo.PaymentService/Charge", trace.WithSpanKind(trace.SpanKindClient),
 		trace.WithAttributes(attribute.String("rpc.system", "grpc"), attribute.String("rpc.service", "oteldemo.PaymentService")))
-	err := a.charge(pctx)
+	err = a.charge(pctx)
 	if err != nil {
 		coClient.SetStatus(codes.Error, err.Error())
 	}
@@ -226,13 +276,15 @@ func (a *app) placeOrder(ctx context.Context) error {
 	return nil
 }
 
-func (a *app) charge(ctx context.Context) error {
+func (a *app) charge(ctx context.Context) (err error) {
+	began := time.Now()
 	ctx, p := a.payment.tracer.Start(ctx, "oteldemo.PaymentService/Charge", trace.WithSpanKind(trace.SpanKindServer),
 		trace.WithAttributes(attribute.String("rpc.system", "grpc"), attribute.String("rpc.service", "oteldemo.PaymentService")))
 	defer p.End()
+	defer func() { a.payment.serverDone(ctx, "oteldemo.PaymentService/Charge", began, err != nil) }()
 	work(10*time.Millisecond, 30*time.Millisecond)
 	if rand.Float64() < a.flags.failureRatio() {
-		err := fmt.Errorf("Payment request failed. Invalid token. demo.user_context.loyalty_level=gold")
+		err = fmt.Errorf("Payment request failed. Invalid token. demo.user_context.loyalty_level=gold")
 		p.RecordError(err)
 		p.SetStatus(codes.Error, err.Error())
 		a.payment.log(ctx, otellog.SeverityError, "ERROR", err.Error())
@@ -251,6 +303,7 @@ func main() {
 	env := flag.String("env", "realstack", "deployment.environment.name for every service")
 	injectAfter := flag.Duration("inject-after", 0, "set paymentFailure to -inject-variant after this long (0 = never)")
 	injectVariant := flag.String("inject-variant", "50%", "variant used by -inject-after")
+	withMetrics := flag.Bool("metrics", false, "also export synthload.server.calls and synthload.server.duration over OTLP")
 	flag.Parse()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -262,7 +315,7 @@ func main() {
 		dst  **service
 		name string
 	}{{&a.frontend, "frontend"}, {&a.checkout, "checkout"}, {&a.payment, "payment"}} {
-		if *p.dst, err = newService(ctx, p.name, *endpoint, *env); err != nil {
+		if *p.dst, err = newService(ctx, p.name, *endpoint, *env, *withMetrics); err != nil {
 			log.Fatalf("synthload: %v", err)
 		}
 	}
@@ -293,6 +346,9 @@ func main() {
 			for _, s := range []*service{a.frontend, a.checkout, a.payment} {
 				_ = s.tp.Shutdown(shutdown)
 				_ = s.lp.Shutdown(shutdown)
+				if s.mp != nil {
+					_ = s.mp.Shutdown(shutdown)
+				}
 			}
 			return
 		case <-tick.C:

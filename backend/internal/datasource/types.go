@@ -1,6 +1,6 @@
 // Package datasource defines the adapter interfaces Pagerlane reads through.
-// Each backend (Prometheus, Alertmanager, Tempo, Jaeger, OpenSearch, and the
-// Signalyard stub) implements one or more of the signal interfaces. Which
+// Each backend (Prometheus, Alertmanager, Tempo, Jaeger, OpenSearch, Loki and
+// Signalyard's query API) implements one or more of the signal interfaces. Which
 // adapter serves which signal is decided by configuration only.
 package datasource
 
@@ -10,8 +10,9 @@ import (
 	"time"
 )
 
-// ErrNotImplemented is returned by adapters that accept a signal in config but
-// cannot serve it yet (for example the Signalyard stub).
+// ErrNotImplemented is returned by an adapter for an operation its backend
+// does not offer (for example creating a silence where there is no
+// Alertmanager).
 var ErrNotImplemented = errors.New("datasource: not implemented by this adapter")
 
 // Signal names a kind of telemetry.
@@ -82,6 +83,9 @@ type Alert struct {
 	EndsAt       time.Time         `json:"ends_at"`
 	GeneratorURL string            `json:"generator_url"`
 	SilencedBy   []string          `json:"silenced_by"`
+	// ServiceFromConfig is set when the alert has no service_name label and
+	// ServiceName came from the alert_services map in Pagerlane's config.
+	ServiceFromConfig bool `json:"service_from_config,omitempty"`
 }
 
 // Matcher is an Alertmanager label matcher.
@@ -174,6 +178,10 @@ type LogRecord struct {
 	SeverityText string    `json:"severity_text"`
 	ServiceName  string    `json:"service.name"`
 	Body         string    `json:"body"`
+	// Exception is "exception.type: exception.message" (OpenTelemetry
+	// semantic conventions) when the record carries one. Loggers often put
+	// the cause here and only "attempt failed" in the body.
+	Exception string `json:"exception,omitempty"`
 }
 
 // LogsSource serves logs.
