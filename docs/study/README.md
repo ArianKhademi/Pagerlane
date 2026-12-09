@@ -15,6 +15,7 @@ after real sessions, produced by `scripts/analyze_study.py`.
 | File | What it is |
 |---|---|
 | [interview-guide.md](interview-guide.md) | Facilitator script: consent, warm-up, tasks, think-aloud prompts, debrief questions |
+| [facilitator-checklist.md](facilitator-checklist.md) | Pre-session checklist: both environments, the switch, reset checks, the R3 pre-injection timing, the Grafana role check, the port 3000 override |
 | [scenarios.md](scenarios.md) | The scripted faults (the three in the task set and the others that were tried), their known root causes and the grading rule. **Facilitator only** |
 | [task-order.csv](task-order.csv) | Counterbalanced order for P1-P5 (generated, do not edit) |
 | [results-template.csv](results-template.csv) | Columns of the harness export, which is the results file |
@@ -80,9 +81,12 @@ CSV before stopping a stack.
 
 ## Grafana baseline
 
-The baseline is the environment's own Grafana, used anonymously (Viewer
-role with Explore, no login), with the same data sources Pagerlane reads
-and the same alerts:
+The baseline is the environment's own Grafana, used anonymously with the
+**same role in both: Viewer, with Explore** (`GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer`,
+`GF_USERS_VIEWERS_CAN_EDIT=true`). Rigforge's compose file already sets
+these; for the demo, whose own grafana.ini makes anonymous visitors Admin,
+Pagerlane's overlay (`deploy/demo/compose.pagerlane.yaml`) sets them. The
+data sources are the ones Pagerlane reads, and the alerts are the same:
 
 | Environment | Data sources | Alerts |
 |---|---|---|
@@ -90,14 +94,33 @@ and the same alerts:
 | Rigforge | Prometheus, Tempo, Loki, Pyroscope | the Alertmanager data source |
 
 Start every Grafana task with the time range **Last 1 hour**, Pagerlane's
-incident window. Rigforge's compose file publishes Grafana on :3000; on the
-Mac used for the checks below another app held :3000, so the same image ran
-as `pagerlane-rigforge-grafana` on :13000, on Rigforge's network with the
-same environment (`docker run ... -p 127.0.0.1:13000:3000 rigforge-grafana`). `node scripts/grafana_baseline_check.mjs
+incident window. 
+
+**Port 3000 conflict.** Rigforge's compose file publishes Grafana on
+`127.0.0.1:3000`. On the study Mac another app (`open-webui`) holds 3000,
+so Rigforge's Grafana container cannot start. The override: run the same
+image on 13000, on Rigforge's network, with the same settings:
+
+```sh
+docker run -d --name pagerlane-rigforge-grafana --network rigforge_default \
+  -p 127.0.0.1:13000:3000 \
+  -e GF_AUTH_ANONYMOUS_ENABLED=true -e GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer \
+  -e GF_USERS_VIEWERS_CAN_EDIT=true -e GF_SECURITY_ADMIN_PASSWORD=admin \
+  -e GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/overview.json \
+  rigforge-grafana
+```
+
+`deploy/pagerlane.rigforge.yaml` (`links:`) and
+`deploy/rigforge/grafana-check.json` point at 13000; change both back to
+3000 on a machine where 3000 is free. Remove the container afterwards
+(`docker rm -f pagerlane-rigforge-grafana`).
+
+`node scripts/grafana_baseline_check.mjs
 deploy/rigforge/grafana-check.json OUTDIR` (and
-`deploy/demo/grafana-check.json`) checks it before a study day: one query
-per data source through the API as an anonymous user, Explore opened with
-that query, and the firing alerts. Results of the last check are in
+`deploy/demo/grafana-check.json`) checks it before each session: the
+anonymous role Grafana reports, one query per data source through the API
+as an anonymous user, Explore opened with that query, and the firing
+alerts. Results of the last check are in
 docs/measurements.md.
 
 ## Before the first session
@@ -138,7 +161,11 @@ docs/measurements.md.
         `analyze_study.py` reports the abandoned row as superseded and stops
         if a task has two submitted attempts.
    3. Run the inject command shown in the row. Do not say which scenario it
-      is.
+      is. **R3 is the exception:** its rule has `for: 10m` (alert 610.3 s
+      after the inject), so it is injected at least 11 minutes before its
+      task, as the timing table in
+      [facilitator-checklist.md](facilitator-checklist.md#r3-must-be-injected-early)
+      says for each participant, and the task starts once the alert shows.
    4. When the alert fires (Pagerlane's Alerts page, or the Alertmanager
       notification you read aloud for Grafana tasks), say: "An alert has
       fired. Find the root cause and submit it."
@@ -169,6 +196,10 @@ docs/measurements.md.
   environment are confounded; report per-scenario medians.
 * **Environment switches.** A switch adds a break that the other tasks do
   not have. Its position varies with the schedule; note its length.
+* **R3's waiting time.** R3 is injected 11 minutes ahead. When it is task 1
+  (P2, P5) the backlog builds during the warm-up, so the tour avoids
+  Rigforge's dashboards; when it follows R2 (P1, P3) there is an extra wait
+  for R2's alert to clear.
 * **Rigforge's Grafana is better prepared than the demo's.** It has
   runbooks linked from alerts and a Queue health dashboard written for
   these failures, which helps the Grafana condition on R2 and R3.

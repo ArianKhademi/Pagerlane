@@ -80,11 +80,13 @@ scaler:
     On docker compose the workers are two fixed containers. On Kubernetes
     Rigforge scales them with KEDA on the queue lag.
 
+# Rigforge publishes Grafana on 3000; on the study Mac 3000 is taken
+# (open-webui), so its image runs on 13000 (docs/study/facilitator-checklist.md).
 links:
-  grafana: http://localhost:3000/
+  grafana: http://localhost:13000/
   prometheus: http://localhost:9090/
   alertmanager: http://localhost:9093/
-  traces: http://localhost:3000/explore?left=%7B%22datasource%22:%22tempo%22,%22queries%22:%5B%7B%22query%22:%22{trace_id}%22%7D%5D%7D
+  traces: http://localhost:13000/explore?left=%7B%22datasource%22:%22tempo%22,%22queries%22:%5B%7B%22query%22:%22{trace_id}%22%7D%5D%7D
 
 # The study task set: 3 tasks per participant, at most one flag flip. S1
 # runs on the OpenTelemetry Demo, R2 and R3 on Rigforge; each environment
