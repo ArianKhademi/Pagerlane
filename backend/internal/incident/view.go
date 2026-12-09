@@ -98,6 +98,12 @@ func Render(tmpl, service string, rng time.Duration) (string, error) {
 	return b.String(), err
 }
 
+// MinLogSeverity is the lowest OpenTelemetry severity number shown as an
+// error log: 13 = WARN. On the full OpenTelemetry Demo no service logs at
+// ERROR (17); the payment failures are WARN and everything else is INFO, so
+// an ERROR floor left the section empty for every fault.
+const MinLogSeverity = 13
+
 // finitePoints drops NaN and ±Inf points. Prometheus returns NaN for a
 // ratio whose denominator is zero (a step with no requests); JSON cannot
 // encode NaN, so one such point used to make the whole view an empty 200.
@@ -277,7 +283,7 @@ func (a *Analyzer) Build(ctx context.Context, id int64) (*View, error) {
 			if svc != "" {
 				names = append(names, svc)
 			}
-			recs, err := l.SearchLogs(ctx, ds.LogQuery{ServiceNames: names, MinSeverity: 17, Start: w.AnomalyStart.Add(-2 * time.Minute), End: w.AnomalyEnd, Limit: a.Cfg.LogLimit})
+			recs, err := l.SearchLogs(ctx, ds.LogQuery{ServiceNames: names, MinSeverity: MinLogSeverity, Start: w.AnomalyStart.Add(-2 * time.Minute), End: w.AnomalyEnd, Limit: a.Cfg.LogLimit})
 			groups := GroupLogs(recs, 10)
 			set(func() {
 				v.LogGroups = groups
@@ -418,7 +424,7 @@ func (a *Analyzer) Focus(ctx context.Context, svc string, start, end time.Time) 
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			recs, err := l.SearchLogs(ctx, ds.LogQuery{ServiceNames: []string{svc}, MinSeverity: 17, Start: start, End: end, Limit: a.Cfg.LogLimit})
+			recs, err := l.SearchLogs(ctx, ds.LogQuery{ServiceNames: []string{svc}, MinSeverity: MinLogSeverity, Start: start, End: end, Limit: a.Cfg.LogLimit})
 			g := GroupLogs(recs, 10)
 			mu.Lock()
 			r.LogGroups = g

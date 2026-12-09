@@ -337,7 +337,7 @@ export function IncidentPage({ meta }: { meta?: Meta }) {
                   </div>
                   <div>
                     <h3 className="mb-1 text-sm font-semibold">{TERMS.errorLogs}</h3>
-                    <SectionState s={focusData.data.sections.logs} what="error logs" />
+                    <SectionState s={focusData.data.sections.logs} what="warning and error logs" />
                     {!!focusData.data.log_groups?.length && <LogGroups groups={focusData.data.log_groups} onTrace={setTrace} />}
                   </div>
                 </div>
@@ -364,7 +364,7 @@ export function IncidentPage({ meta }: { meta?: Meta }) {
 
           <Disclosure id="logs" title={TERMS.errorLogs} shortcut="l" open={open.logs} onToggle={() => toggle("logs")}
             summary={v.log_groups?.length ? `${v.log_groups.length} message patterns, grouped` : "none in the anomaly window"}>
-            <SectionState s={v.sections.logs} what="error logs" />
+            <SectionState s={v.sections.logs} what="warning and error logs" />
             {!!v.log_groups?.length && <LogGroups groups={v.log_groups} onTrace={setTrace} />}
           </Disclosure>
 
@@ -416,7 +416,7 @@ export function IncidentPage({ meta }: { meta?: Meta }) {
         <Dialog title="Keyboard shortcuts" onClose={() => setDialog(null)}>
           <table className="w-full text-sm">
             <tbody>
-              {[["r", "Submit root cause"], ["m", "Mitigate"], ["n", "Write a note"], ["i / s / c / l / t", "Impact, System state, Recent changes, Error logs, Failing traces"], ["v", "Go to the review"], ["Esc", "Close dialog or focused window"], ["?", "This help"]].map(([k, d]) => (
+              {[["r", "Submit root cause"], ["m", "Mitigate"], ["n", "Write a note"], ["i / s / c / l / t", "Impact, System state, Recent changes, Warning and error logs, Failing traces"], ["v", "Go to the review"], ["Esc", "Close dialog or focused window"], ["?", "This help"]].map(([k, d]) => (
                 <tr key={k} className="border-t" style={{ borderColor: "var(--line)" }}><td className="py-1 pr-4"><kbd>{k}</kbd></td><td>{d}</td></tr>
               ))}
             </tbody>
