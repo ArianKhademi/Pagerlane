@@ -16,18 +16,13 @@ below are from the runs in docs/measurements.md on one Mac (Docker VM
       instead, on Rigforge's network, with the same settings:
 
       ```sh
-      docker run -d --name pagerlane-rigforge-grafana --network rigforge_default \
-        -p 127.0.0.1:13000:3000 \
-        -e GF_AUTH_ANONYMOUS_ENABLED=true -e GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer \
-        -e GF_USERS_VIEWERS_CAN_EDIT=true -e GF_SECURITY_ADMIN_PASSWORD=admin \
-        -e GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/overview.json \
-        rigforge-grafana
+      scripts/rigforge-grafana.sh up   # anonymous Viewer with Explore, set by Pagerlane
       ```
 
       Then set `links.grafana` in `deploy/pagerlane.rigforge.yaml` and
       `"grafana"` in `deploy/rigforge/grafana-check.json` to that port (both
       say 13000 today), and remove the container after the study
-      (`docker rm -f pagerlane-rigforge-grafana`).
+      (`scripts/rigforge-grafana.sh down`).
 - [ ] One Postgres for both Pagerlanes (`-store postgres`, same
       `DATABASE_URL`), so the Study page and the CSV export hold every
       session. With the in-memory store, export the CSV before each switch.
