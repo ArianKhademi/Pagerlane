@@ -1,0 +1,56 @@
+# Pagerlane on Signalyard (its kind deployment): traces and logs through
+# Signalyard's correlation query API, metrics from Signalyard's Prometheus,
+# alerts from the small Alertmanager in deploy/signalyard/compose.yaml.
+#
+# Signalyard's API has no PromQL and no alerts endpoint, so those two
+# signals cannot go through it (the signalyard adapter refuses them).
+# Signalyard computes no span metrics, so the queries below read the two
+# metrics synthload -metrics sends instead of the spanmetrics defaults.
+#
+#   scripts/signalyard-up.sh   # synthload + alerting, then Pagerlane on :8088
+listen: ":8088"
+environment: signalyard
+database_url: ${DATABASE_URL}
+
+datasources:
+  - name: signalyard
+    type: signalyard
+    url: http://localhost:28080
+  - name: signalyard-prometheus
+    type: prometheus
+    url: http://localhost:29090
+  - name: alertmanager
+    type: alertmanager
+    url: http://localhost:19493
+
+routing:
+  metrics: signalyard-prometheus
+  alerts: alertmanager
+  traces: signalyard
+  logs: signalyard
+
+queries:
+  error_ratio: '(sum(rate(synthload_server_calls_total{service_name="{{.Service}}",span_kind="server"{{.SpanMatch}},status="error"}[{{.Range}}])) or vector(0)) / sum(rate(synthload_server_calls_total{service_name="{{.Service}}",span_kind="server"{{.SpanMatch}}}[{{.Range}}]))'
+  request_rate: 'sum(rate(synthload_server_calls_total{service_name="{{.Service}}",span_kind="server"{{.SpanMatch}}}[{{.Range}}]))'
+  latency_p95: 'histogram_quantile(0.95, sum by (le) (rate(synthload_server_duration_bucket{service_name="{{.Service}}",span_kind="server"{{.SpanMatch}}}[{{.Range}}])))'
+  endpoint_error_ratio: '(sum by (span_name) (rate(synthload_server_calls_total{service_name="{{.Service}}",span_kind="server",status="error"}[{{.Range}}])) or (0 * sum by (span_name) (rate(synthload_server_calls_total{service_name="{{.Service}}",span_kind="server"}[{{.Range}}])))) / sum by (span_name) (rate(synthload_server_calls_total{service_name="{{.Service}}",span_kind="server"}[{{.Range}}]))'
+  endpoint_requests: 'sum by (span_name) (rate(synthload_server_calls_total{service_name="{{.Service}}",span_kind="server"}[{{.Range}}]))'
+  endpoint_latency_p95: 'histogram_quantile(0.95, sum by (span_name, le) (rate(synthload_server_duration_bucket{service_name="{{.Service}}",span_kind="server"}[{{.Range}}])))'
+  exemplar_series: 'synthload_server_duration_bucket{service_name="{{.Service}}"}'
+  service_versions: 'count by (service_name, service_version) (synthload_server_calls_total)'
+
+flags:
+  type: flagd-ui
+  url: http://localhost:14001   # synthload's flagd-ui compatible API
+  poll_interval: 10s
+  services:
+    paymentFailure: [payment]
+
+scaler:
+  type: none
+  reason: Signalyard's workload here is synthload, a single process on the host.
+
+links:
+  grafana: http://localhost:23000/
+  prometheus: http://localhost:29090/
+  alertmanager: http://localhost:19493/

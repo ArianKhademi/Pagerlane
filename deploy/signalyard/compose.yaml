@@ -1,0 +1,80 @@
+# Alerting for Pagerlane on Signalyard. Signalyard has a Prometheus but no
+# Alertmanager, and its query API has no alerts endpoint, so this adds the
+# two pieces Pagerlane needs and nothing else:
+#
+#   rules-prometheus  evaluates the service alert below over Signalyard's
+#                     Prometheus via remote_read (it stores nothing itself)
+#   alertmanager      receives the alerts; Pagerlane reads it
+#
+#   docker compose -f deploy/signalyard/compose.yaml up -d
+#
+# Signalyard must run on kind (make kind-up kind-deploy in its repo), which
+# publishes Prometheus on localhost:29090 and the query API on 28080. The
+# workload is backend/cmd/synthload with -metrics, sending to Signalyard's
+# Collector on localhost:24317 (scripts/signalyard-up.sh does both).
+#
+# Config files are inline (compose configs) rather than bind-mounted.
+
+name: pagerlane-signalyard
+
+services:
+  rules-prometheus:
+    image: ${REGISTRY:-}prom/prometheus:v3.13.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=2h
+    configs:
+      - source: prometheus
+        target: /etc/prometheus/prometheus.yml
+      - source: rules
+        target: /etc/prometheus/rules.yml
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports: ["19490:9090"]
+    depends_on: [alertmanager]
+
+  alertmanager:
+    image: ${REGISTRY:-}prom/alertmanager:v0.28.1
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml", "--storage.path=/alertmanager"]
+    configs:
+      - source: alertmanager
+        target: /etc/alertmanager/alertmanager.yml
+    ports: ["19493:9093"]
+
+configs:
+  prometheus:
+    content: |
+      global:
+        evaluation_interval: 15s
+      remote_read:
+        - url: http://host.docker.internal:29090/api/v1/read
+          read_recent: true
+      rule_files: [/etc/prometheus/rules.yml]
+      alerting:
+        alertmanagers:
+          - static_configs: [{targets: ["alertmanager:9093"]}]
+  rules:
+    content: |
+      groups:
+        - name: pagerlane-signalyard
+          rules:
+            # The same alert as on the demo, over the metrics synthload
+            # sends through Signalyard (no span metrics there).
+            - alert: ServiceHighErrorRate
+              expr: |
+                sum by (service_name, span_name) (rate(synthload_server_calls_total{span_kind="server",status="error"}[1m]))
+                / sum by (service_name, span_name) (rate(synthload_server_calls_total{span_kind="server"}[1m])) > 0.05
+              for: 1m
+              labels:
+                severity: critical
+              annotations:
+                summary: "{{ $$labels.service_name }} {{ $$labels.span_name }} is failing {{ $$value | humanizePercentage }} of requests"
+  alertmanager:
+    content: |
+      route:
+        receiver: "null"
+        group_by: [alertname, service_name]
+        group_wait: 10s
+        group_interval: 1m
+        repeat_interval: 4h
+      receivers:
+        - name: "null"

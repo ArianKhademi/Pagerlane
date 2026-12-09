@@ -186,3 +186,38 @@ func TestBadLimitOption(t *testing.T) {
 		t.Error("limit above the API's maximum should be refused")
 	}
 }
+
+// testdata/correlate-recorded.json is a real /v1/correlate response from
+// Signalyard on kind (service payment, synthload with paymentFailure at
+// 50%), recorded on 2026-12-09 with limit.traces=1 and limit.logs=3.
+func TestRecordedResponse(t *testing.T) {
+	a := server(t, 200, fixture(t, "correlate-recorded.json"), nil)
+	ctx := context.Background()
+	sums, err := a.SearchTraces(ctx, ds.TraceQuery{ServiceName: "payment"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sums) != 1 {
+		t.Fatalf("summaries = %+v", sums)
+	}
+	s := sums[0]
+	if s.TraceID != "9d9bc54353f2fbd5bdeab37713befb1d" || s.RootServiceName != "frontend" || s.RootSpanName != "POST /api/checkout" ||
+		s.HasError || s.DurationMs < 40.8 || s.DurationMs > 40.9 {
+		t.Errorf("summary = %+v", s)
+	}
+	if errs, _ := a.SearchTraces(ctx, ds.TraceQuery{ServiceName: "payment", ErrorsOnly: true}); len(errs) != 0 {
+		t.Errorf("the recorded trace has no error span: %+v", errs)
+	}
+	tr, err := a.GetTrace(ctx, s.TraceID)
+	if err != nil || len(tr.Spans) != 5 || tr.Spans[4].ServiceName != "payment" || tr.Spans[4].ParentSpanID != "8665d137fb60e575" {
+		t.Errorf("trace = %+v, %v", tr, err)
+	}
+	logs, err := a.SearchLogs(ctx, ds.LogQuery{ServiceNames: []string{"payment"}, MinSeverity: 17})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(logs) != 2 || logs[0].SeverityText != "ERROR" || logs[0].ServiceName != "payment" || logs[0].TraceID[:8] != "84c378eb" ||
+		!logs[0].Timestamp.Equal(time.Date(2026, 12, 9, 6, 41, 55, 779235000, time.UTC)) {
+		t.Errorf("logs = %+v", logs)
+	}
+}
