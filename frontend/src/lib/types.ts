@@ -107,6 +107,8 @@ export type IncidentView = {
   request_rate: Metric;
   series: Record<string, Point[] | null>;
   scope?: string;
+  /** Extra charts from Pagerlane's config (queue lag, consumers, a dependency's uptime). */
+  charts?: { title: string; query: string; unit: string; points: Point[] | null; error?: string }[] | null;
   alert_signal?: { expr: string; op: string; threshold: number; points: Point[] | null } | null;
   endpoints: Endpoint[] | null;
   affected_services: AffectedService[] | null;

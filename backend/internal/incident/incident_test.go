@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ArianKhademi/Pagerlane/backend/internal/config"
 	ds "github.com/ArianKhademi/Pagerlane/backend/internal/datasource"
 	"github.com/ArianKhademi/Pagerlane/backend/internal/live"
 	"github.com/ArianKhademi/Pagerlane/backend/internal/store"
@@ -274,5 +275,34 @@ func TestRenderScopedAddsSpanMatcher(t *testing.T) {
 	}
 	if q, _ := Render(tmpl, "cart", time.Minute); q != `x{service_name="cart"}` {
 		t.Errorf("unscoped: %s", q)
+	}
+}
+
+type rangeOnly struct {
+	ds.MetricsSource
+	got []string
+}
+
+func (r *rangeOnly) QueryRange(_ context.Context, q string, start, _ time.Time, _ time.Duration) ([]ds.Series, error) {
+	r.got = append(r.got, q)
+	return []ds.Series{{Points: []ds.Point{{T: start, V: 3}, {T: start.Add(time.Minute), V: math.NaN()}}}}, nil
+}
+
+func TestChartsApplyByAlertAndRenderService(t *testing.T) {
+	a := &Analyzer{Cfg: config.Analysis{MinRateRange: 2 * time.Minute}, Charts: []config.Chart{
+		{Title: "Lag", Query: `max(redis_stream_group_lag{stream="jobs"})`, Alerts: []string{"RigforgeQueueBacklog"}},
+		{Title: "Rate", Query: `sum(rate(x{service_name="{{.Service}}"}[{{.Range}}]))`},
+	}}
+	m := &rangeOnly{}
+	w := Window{Start: anomaly.Add(-time.Hour), End: anomaly, Step: time.Minute}
+	cs := a.charts(context.Background(), m, "RigforgeDeadLetters", "rigforge-worker", w)
+	if len(cs) != 1 || cs[0].Title != "Rate" || cs[0].Query != `sum(rate(x{service_name="rigforge-worker"}[120s]))` {
+		t.Fatalf("charts = %+v", cs)
+	}
+	if len(cs[0].Points) != 1 {
+		t.Errorf("NaN points should be dropped: %+v", cs[0].Points)
+	}
+	if cs = a.charts(context.Background(), m, "RigforgeQueueBacklog", "rigforge-worker", w); len(cs) != 2 {
+		t.Errorf("both charts apply to the backlog alert: %+v", cs)
 	}
 }

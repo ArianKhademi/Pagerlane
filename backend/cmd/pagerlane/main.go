@@ -156,7 +156,7 @@ func run(cfgPath, storeKind, staticDir string) error {
 		Store: st, Incidents: inc, Flags: fp, Alerts: reg.Alerts(), Scaler: sc,
 		FlagServices: cfg.Flags.Services, Environment: cfg.Environment, Secret: secret,
 	}
-	an := &incident.Analyzer{Registry: reg, Store: st, Service: inc, Queries: cfg.Queries, Cfg: cfg.Analysis}
+	an := &incident.Analyzer{Registry: reg, Store: st, Service: inc, Queries: cfg.Queries, Cfg: cfg.Analysis, Charts: cfg.Charts}
 
 	var plan *study.Plan
 	if cfg.Study.Enabled {

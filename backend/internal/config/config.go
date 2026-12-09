@@ -25,11 +25,14 @@ type Config struct {
 	// marked in the UI as mapped by config.
 	AlertServices map[string]string `yaml:"alert_services"`
 	Queries       Queries           `yaml:"queries"`
-	Analysis      Analysis          `yaml:"analysis"`
-	Flags         FlagsConfig       `yaml:"flags"`
-	Scaler        ScalerConfig      `yaml:"scaler"`
-	Links         Links             `yaml:"links"`
-	Study         Study             `yaml:"study"`
+	// Charts are extra System state charts for causes that are not in the
+	// request metrics (queue lag, consumers, a dependency's uptime).
+	Charts   []Chart      `yaml:"charts"`
+	Analysis Analysis     `yaml:"analysis"`
+	Flags    FlagsConfig  `yaml:"flags"`
+	Scaler   ScalerConfig `yaml:"scaler"`
+	Links    Links        `yaml:"links"`
+	Study    Study        `yaml:"study"`
 	// ActionSecret signs confirmation tokens. Set PAGERLANE_ACTION_SECRET.
 	ActionSecret string `yaml:"-"`
 }
@@ -45,6 +48,17 @@ type Queries struct {
 	EndpointLatencyP95 string `yaml:"endpoint_latency_p95"`
 	ExemplarSeries     string `yaml:"exemplar_series"`
 	ServiceVersions    string `yaml:"service_versions"`
+}
+
+// Chart is one extra System state chart. Query is a PromQL template over
+// {{.Service}} and {{.Range}} that should return one series (the first is
+// shown). Alerts limits it to incidents from those alert names; empty
+// means every incident.
+type Chart struct {
+	Title  string   `yaml:"title" json:"title"`
+	Query  string   `yaml:"query" json:"query"`
+	Unit   string   `yaml:"unit" json:"unit"` // count, ratio, seconds, ms, bytes, per_second
+	Alerts []string `yaml:"alerts" json:"-"`
 }
 
 // Analysis tunes the incident view.

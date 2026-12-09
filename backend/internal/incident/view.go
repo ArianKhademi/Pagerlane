@@ -55,7 +55,9 @@ type View struct {
 	Scope string `json:"scope,omitempty"`
 	// AlertSignal is the alert rule's own series, when its expression is a
 	// simple threshold.
-	AlertSignal *AlertSignal           `json:"alert_signal,omitempty"`
+	AlertSignal *AlertSignal `json:"alert_signal,omitempty"`
+	// Charts are the configured extra charts that apply to this alert.
+	Charts      []ChartSeries          `json:"charts,omitempty"`
 	Endpoints   []Endpoint             `json:"endpoints"`
 	Affected    []AffectedService      `json:"affected_services"`
 	Changes     []store.Change         `json:"changes"`
@@ -70,6 +72,13 @@ type View struct {
 	DurationMs  int64                  `json:"build_duration_ms"`
 }
 
+// ChartSeries is one configured chart with its data.
+type ChartSeries struct {
+	config.Chart
+	Points []ds.Point `json:"points"`
+	Error  string     `json:"error,omitempty"`
+}
+
 // Analyzer builds views from the configured data sources.
 type Analyzer struct {
 	Registry *ds.Registry
@@ -77,6 +86,7 @@ type Analyzer struct {
 	Service  *Service
 	Queries  config.Queries
 	Cfg      config.Analysis
+	Charts   []config.Chart
 	Now      func() time.Time
 
 	exprs sync.Map // incident ID -> alert rule expression
@@ -242,6 +252,10 @@ func (a *Analyzer) Build(ctx context.Context, id int64) (*View, error) {
 			})
 		})
 		run(func() {
+			cs := a.charts(ctx, m, in.AlertName, svc, w)
+			set(func() { v.Charts = cs })
+		})
+		run(func() {
 			sig := a.alertSignal(ctx, m, in.ID, in.AlertFingerprint, in.Labels, w.Start, w.End, w.Step)
 			set(func() { v.AlertSignal = sig })
 		})
@@ -339,6 +353,30 @@ func (a *Analyzer) Build(ctx context.Context, id int64) (*View, error) {
 	v.GeneratedAt = now
 	v.DurationMs = time.Since(began).Milliseconds()
 	return v, nil
+}
+
+// charts runs the configured extra charts that apply to alertname.
+func (a *Analyzer) charts(ctx context.Context, m ds.MetricsSource, alertname, svc string, w Window) []ChartSeries {
+	var out []ChartSeries
+	for _, c := range a.Charts {
+		if len(c.Alerts) > 0 && !containsStr(c.Alerts, alertname) {
+			continue
+		}
+		cs := ChartSeries{Chart: c}
+		q, err := Render(c.Query, svc, a.rng(2*w.Step))
+		if err == nil {
+			var series []ds.Series
+			if series, err = m.QueryRange(ctx, q, w.Start, w.End, w.Step); err == nil && len(series) > 0 {
+				cs.Points = finitePoints(series[0].Points)
+			}
+		}
+		if err != nil {
+			cs.Error = err.Error()
+		}
+		cs.Query = q
+		out = append(out, cs)
+	}
+	return out
 }
 
 func compare(pts []ds.Point, w Window, baseEnd time.Time, exclude []TimeRange) Metric {
