@@ -69,6 +69,7 @@ function LogGroups({ groups, onTrace }: { groups: LogGroup[]; onTrace: (id: stri
           <details className="mt-1 text-xs">
             <summary className="muted cursor-pointer">Latest line and traces</summary>
             <p className="mono mt-1 break-words">{g.sample.body}</p>
+            {g.sample.exception && <p className="mono mt-1 break-words" data-testid="log-exception">exception: {g.sample.exception}</p>}
             <div className="mt-1 flex flex-wrap gap-2">
               {(g.trace_ids ?? []).map((t) => <button key={t} className="mono underline" onClick={() => onTrace(t)}>trace {t.slice(0, 8)}…</button>)}
             </div>

@@ -38,15 +38,18 @@ func init() {
 // Fields maps convention fields to Loki label or structured-metadata names.
 type Fields struct {
 	Service, TraceID, SpanID, Severity, SeverityNumber string
+	ExceptionType, ExceptionMessage                    string
 }
 
 // DefaultFields matches Loki's OTLP ingestion.
 var DefaultFields = Fields{
-	Service:        "service_name",
-	TraceID:        "trace_id",
-	SpanID:         "span_id",
-	Severity:       "severity_text",
-	SeverityNumber: "severity_number",
+	Service:          "service_name",
+	TraceID:          "trace_id",
+	SpanID:           "span_id",
+	Severity:         "severity_text",
+	SeverityNumber:   "severity_number",
+	ExceptionType:    "exception_type",
+	ExceptionMessage: "exception_message",
 }
 
 // Adapter implements datasource.LogsSource.
@@ -80,6 +83,17 @@ func New(cfg ds.Config, c *http.Client) *Adapter {
 		sel = "{" + f.Service + `=~".+"}`
 	}
 	return &Adapter{HTTPBase: ds.HTTPBase{Cfg: cfg, Client: c}, F: f, Selector: sel}
+}
+
+// exception joins the OTel exception type and message, either may be empty.
+func exception(typ, msg string) string {
+	switch {
+	case typ == "":
+		return msg
+	case msg == "":
+		return typ
+	}
+	return typ + ": " + msg
 }
 
 // Health implements DataSource.
@@ -223,6 +237,7 @@ func (a *Adapter) SearchLogs(ctx context.Context, q ds.LogQuery) ([]ds.LogRecord
 				SeverityText: s.Stream[a.F.Severity],
 				ServiceName:  s.Stream[a.F.Service],
 				Body:         val[1],
+				Exception:    exception(s.Stream[a.F.ExceptionType], s.Stream[a.F.ExceptionMessage]),
 			}
 			// The LogQL filter already applied the floor by name; this
 			// also honours a numeric severity when the stream has one.

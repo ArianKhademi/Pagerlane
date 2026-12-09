@@ -306,3 +306,20 @@ func TestChartsApplyByAlertAndRenderService(t *testing.T) {
 		t.Errorf("both charts apply to the backlog alert: %+v", cs)
 	}
 }
+
+func TestGroupLogsSplitsByException(t *testing.T) {
+	at := anomaly
+	recs := []ds.LogRecord{
+		{Timestamp: at, ServiceName: "w", Body: "job 1 attempt 1 failed", Exception: "ConnectionResetError: [Errno 104] Connection reset by peer"},
+		{Timestamp: at, ServiceName: "w", Body: "job 2 attempt 3 failed", Exception: "ConnectionResetError: [Errno 104] Connection reset by peer"},
+		{Timestamp: at, ServiceName: "w", Body: "job 3 attempt 1 failed", Exception: "ReadTimeoutError: read timed out"},
+		{Timestamp: at, ServiceName: "w", Body: "job 4 attempt 1 failed"},
+	}
+	gs := GroupLogs(recs, 10)
+	if len(gs) != 3 || gs[0].Count != 2 {
+		t.Fatalf("groups = %+v", gs)
+	}
+	if gs[0].Pattern != "job <n> attempt <n> failed · ConnectionResetError: [Errno <n>] Connection reset by peer" {
+		t.Errorf("pattern = %q", gs[0].Pattern)
+	}
+}

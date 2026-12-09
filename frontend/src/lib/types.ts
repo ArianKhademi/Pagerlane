@@ -71,7 +71,7 @@ export type AffectedService = { service_name: string; relation: "caller" | "depe
 
 export type Change = { id: number; at: string; kind: "flag" | "deploy"; service_name: string; summary: string; source: string; data: Record<string, unknown> };
 
-export type LogRecord = { timestamp: string; trace_id: string; span_id: string; severity_text: string; "service.name": string; body: string };
+export type LogRecord = { timestamp: string; trace_id: string; span_id: string; severity_text: string; "service.name": string; body: string; exception?: string };
 
 export type LogGroup = {
   pattern: string;

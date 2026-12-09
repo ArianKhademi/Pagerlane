@@ -178,6 +178,10 @@ type LogRecord struct {
 	SeverityText string    `json:"severity_text"`
 	ServiceName  string    `json:"service.name"`
 	Body         string    `json:"body"`
+	// Exception is "exception.type: exception.message" (OpenTelemetry
+	// semantic conventions) when the record carries one. Loggers often put
+	// the cause here and only "attempt failed" in the body.
+	Exception string `json:"exception,omitempty"`
 }
 
 // LogsSource serves logs.

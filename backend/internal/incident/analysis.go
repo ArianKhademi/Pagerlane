@@ -307,7 +307,13 @@ func GroupLogs(recs []ds.LogRecord, top int) []LogGroup {
 	type key struct{ svc, pat string }
 	acc := map[key]*LogGroup{}
 	for _, r := range recs {
-		k := key{r.ServiceName, Pattern(r.Body)}
+		pat := Pattern(r.Body)
+		if r.Exception != "" {
+			// Group by the cause too: "attempt failed" from a timeout and
+			// from a reset are different problems.
+			pat = Pattern(r.Body + " · " + r.Exception)
+		}
+		k := key{r.ServiceName, pat}
 		g := acc[k]
 		if g == nil {
 			g = &LogGroup{Pattern: k.pat, ServiceName: r.ServiceName, Severity: r.SeverityText, Sample: r, FirstSeen: r.Timestamp, LastSeen: r.Timestamp}
