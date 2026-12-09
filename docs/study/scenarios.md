@@ -27,6 +27,11 @@ below was read from the demo source at tag 3.1.0.
   `OLJCESPC7Z`, so one product's pages fail and others work.
 * **Root cause:** the productCatalogFailure feature flag was turned on, so
   GetProduct fails for one product (OLJCESPC7Z).
+* **How the flag is flipped:** this flag has a targeting rule, so the
+  variant that matters is the rule's matched branch, not `defaultVariant`
+  (flagd-ui and `inject.sh` both set the branch). The service logs nothing
+  above INFO for this failure; the evidence is in the traces and the
+  per-endpoint error ratio.
 
 ## S3: Order processing falling behind
 
@@ -35,9 +40,10 @@ below was read from the demo source at tag 3.1.0.
   The `fraud-detection` consumer group lag grows. No request errors.
 * **Root cause:** the kafkaQueueProblems feature flag was turned on, so the
   orders topic is flooded and the fraud-detection consumer slows down.
-* **Unverified until the first demo run:** the lag metric name
-  (`kafka_consumer_group_lag`) and its `group` label. If the alert does not
-  fire in the dry run, fix `deploy/demo/rules/pagerlane-demo.yml` first.
+* **Verified on the full demo (2026-12-09):** the lag arrives in Prometheus
+  as `kafka_consumer_group_lag_sum_ratio` with a `group` label;
+  `kafka_consumer_group_lag` has no series. The rule uses the former and
+  fired 76 s after the flag flip.
 
 ## Grading rule
 

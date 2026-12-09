@@ -50,6 +50,7 @@ class Task:
 class Report:
     tasks: int = 0
     incomplete: list[str] = field(default_factory=list)
+    superseded: list[str] = field(default_factory=list)
     ungraded: list[str] = field(default_factory=list)
     participants: list[dict] = field(default_factory=list)
     overall: dict = field(default_factory=dict)
@@ -102,7 +103,18 @@ def accuracy(ts: list[Task]) -> dict:
 def analyse(tasks: list[Task]) -> Report:
     rep = Report(tasks=len(tasks))
     label = lambda t: f"{t.participant} task {t.position} ({t.scenario}, {t.tool})"
-    rep.incomplete = [label(t) for t in tasks if t.seconds is None]
+    # A task armed again after an abandoned attempt leaves an unsubmitted row
+    # next to the completed one: report it as superseded, not incomplete.
+    finished = {}
+    for t in tasks:
+        if t.seconds is not None:
+            key = (t.participant, t.position)
+            if key in finished:
+                raise SystemExit(f"error: {label(t)} has more than one submitted attempt; "
+                                 "keep the one that counts and delete the other rows from the file")
+            finished[key] = t
+    rep.superseded = [label(t) for t in tasks if t.seconds is None and (t.participant, t.position) in finished]
+    rep.incomplete = [label(t) for t in tasks if t.seconds is None and (t.participant, t.position) not in finished]
     rep.ungraded = [label(t) for t in tasks if t.seconds is not None and t.correct is None]
     done = [t for t in tasks if t.seconds is not None]
 
@@ -175,7 +187,7 @@ def markdown(rep: Report) -> str:
         f"| **All tasks** | **{fs(o['pagerlane_median_s'])}** | **{fs(o['grafana_median_s'])}** | **{fp(o['pct_change_of_medians'])}** |",
         "",
         f"Median of per-participant % change: {fp(o['median_of_participant_pct_change'])} "
-        f"({o['participants_with_both_tools']} participants used both tools).",
+        f"({o['participants_with_both_tools']} participant{'' if o['participants_with_both_tools'] == 1 else 's'} used both tools).",
         "",
         "## Accuracy (graded root causes)",
         "",
@@ -195,6 +207,8 @@ def markdown(rep: Report) -> str:
     out += ["", f"Tasks in file: {rep.tasks}."]
     if rep.incomplete:
         out.append(f"Incomplete (no submission, excluded from times): {'; '.join(rep.incomplete)}.")
+    if rep.superseded:
+        out.append(f"Superseded (abandoned attempt, task re-armed and completed later; excluded): {'; '.join(rep.superseded)}.")
     if rep.ungraded:
         out.append(f"Ungraded (excluded from accuracy): {'; '.join(rep.ungraded)}.")
     return "\n".join(out) + "\n"

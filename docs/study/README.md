@@ -48,7 +48,10 @@ after real sessions, produced by `scripts/analyze_study.py`.
    <http://localhost:8080> and Pagerlane at <http://localhost:8088> shows no
    firing alerts. Leave it running for 15 minutes so baselines exist.
 2. Run one dry session yourself for each scenario. Note how long the alert
-   takes to fire after injection on your machine.
+   takes to fire after injection on your machine. On the full-demo dry run
+   (Mac mini, 2026-12-09) it took 100 s (S1), 132 s (S2) and 76 s (S3) from
+   the flag flip to the alert's start in Alertmanager; see
+   docs/measurements.md.
 3. Open Pagerlane's **Study** page (top nav). It shows the schedule for the
    selected participant.
 4. Prepare two browser profiles: one for the participant (Pagerlane at the
@@ -64,6 +67,15 @@ after real sessions, produced by `scripts/analyze_study.py`.
       * Pagerlane task: arming stores the session in *this* browser. Arm it in
         the participant's browser profile (or hand over the laptop).
       * Grafana task: a timer page opens. Give that tab to the participant.
+        After Start it shows an "Open Grafana" link. In Grafana, alerts from
+        Pagerlane's rules are under Alerting → Active notifications with
+        **Choose Alertmanager = Alertmanager** (the default, "Grafana", shows
+        only the demo's own Grafana-managed rules, such as
+        `CartAddItemHighLatency`, which is not part of any scenario). Show
+        this in the warm-up tour.
+      * Re-arming a task (for example after an abandoned attempt) adds a row;
+        `analyze_study.py` reports the abandoned row as superseded and stops
+        if a task has two submitted attempts.
    3. `scripts/scenarios/inject.sh <scenario>` (as shown in the row). Do not
       say which scenario it is.
    4. When the alert fires (Pagerlane's Alerts page, or the Alertmanager

@@ -64,6 +64,24 @@ class AnalyzeTest(unittest.TestCase):
         self.assertEqual(self.rep.incomplete, ["P2 task 3 (S1, grafana)"])
         self.assertEqual(self.rep.ungraded, [])
 
+    def test_rearmed_task_is_superseded_not_incomplete(self):
+        path = write(["P1,2,S2,grafana,,,,,", "P1,2,S2,grafana,,,12,x,1", "P1,1,S1,pagerlane,,,21,x,1"])
+        try:
+            rep = a.analyse(a.parse(path))
+        finally:
+            os.unlink(path)
+        self.assertEqual(rep.incomplete, [])
+        self.assertEqual(rep.superseded, ["P1 task 2 (S2, grafana)"])
+        self.assertEqual(rep.overall["grafana_median_s"], 12)
+
+    def test_rejects_two_submitted_attempts(self):
+        path = write(["P1,2,S2,grafana,,,12,x,1", "P1,2,S2,grafana,,,15,x,1"])
+        try:
+            with self.assertRaises(SystemExit):
+                a.analyse(a.parse(path))
+        finally:
+            os.unlink(path)
+
     def test_markdown_has_no_numbers_when_empty(self):
         path = write([])
         try:

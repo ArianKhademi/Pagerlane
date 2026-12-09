@@ -67,7 +67,12 @@ export function StudyPage() {
                 <td><Badge tone={t.tool === "pagerlane" ? "info" : "neutral"}>{t.tool}</Badge></td>
                 <td><code className="mono text-xs">scripts/scenarios/inject.sh {t.scenario}</code></td>
                 <td>{sess?.submitted_at ? <Badge tone="good">done</Badge> : sess?.started_at ? <Badge tone="warning">running</Badge> : sess ? <Badge tone="neutral">armed</Badge> : "—"}</td>
-                <td><button className="btn" onClick={() => void arm(t.task_position, t.scenario, t.tool)}>Arm task</button></td>
+                <td><button className="btn" onClick={() => {
+                  // A second submitted attempt makes analyze_study.py stop; an
+                  // abandoned one is reported as superseded.
+                  if (sess?.submitted_at && !window.confirm(`Task ${t.task_position} is already done for ${participant}. Arm it again? Delete the attempt that does not count from the exported CSV before analysis.`)) return;
+                  void arm(t.task_position, t.scenario, t.tool);
+                }}>{sess ? "Arm again" : "Arm task"}</button></td>
               </tr>
             );
           })}
