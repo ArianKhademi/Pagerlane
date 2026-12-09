@@ -14,9 +14,10 @@ studied: a usability-study kit compares time to diagnosis against Grafana.
 
 ![Pagerlane walkthrough: alert, diagnosis, flag rollback, review](docs/img/walkthrough.gif)
 
-*Recorded against the **realstack** environment (real Prometheus,
-Alertmanager, Tempo, OpenSearch and OpenTelemetry Collector, fed by a
-synthetic three-service workload), not the full OpenTelemetry Demo. See
+*Recorded on the **full OpenTelemetry Demo 3.1.0** (Mac mini, Docker
+Desktop, 2026-12-09) with `paymentFailure` at 50%: alert, incident view,
+spike click to the failing traces and logs, root cause, flag rollback behind
+the confirmation, review draft. 48 s. See
 [How it was tested](#how-it-was-tested).*
 
 ## Contents
@@ -125,6 +126,14 @@ scripts/scenarios/inject.sh S3   # kafkaQueueProblems = on     -> KafkaConsumerL
 scripts/scenarios/reset.sh       # all flags off, open incidents resolved, wait for alerts to clear
 ```
 
+The other faults the rules cover have no study scenario; flip them with the
+same helper:
+
+```sh
+bash -c 'source scripts/lib.sh; set_flag cartFailure 50%'   # -> ServiceHighErrorRate on cart EmptyCart
+bash -c 'source scripts/lib.sh; set_flag adHighCpu on'      # -> ServiceHighCpu on ad
+```
+
 Rules are in `deploy/demo/rules/pagerlane-demo.yml` (`for: 1m`, so an alert
 fires a few minutes after injection). For realstack, prefix with
 `FLAGD_UI_URL=http://localhost:14001`; only S1 has an effect there.
@@ -198,6 +207,30 @@ Measured results (test counts, axe and contrast checks, incident view
 timing) and the commands that produced them are in
 [docs/measurements.md](docs/measurements.md).
 
+### Full OpenTelemetry Demo run (Mac mini, 2026-12-09)
+
+Demo 3.1.0 plus the overlay, Docker VM with 14.6 GB: up in 163 s, 3.97 GiB
+across 32 containers after 10 minutes. Each fault alone, after a reset;
+latency is flag flip to the alert's `startsAt` in Alertmanager:
+
+| Fault | Alert | Latency | Root cause visible in the incident view |
+|---|---|---|---|
+| `paymentFailure` 50% | ServiceHighErrorRate (payment) | 100.1 s | yes |
+| `cartFailure` 50% | ServiceHighErrorRate (cart EmptyCart) | 92.5 s | yes |
+| `productCatalogFailure` on | ServiceHighErrorRate (product-catalog) | 132.4 s | yes (traces; the service logs nothing for it) |
+| `adHighCpu` on | ServiceHighCpu (ad) | 83.9 s | yes |
+| `kafkaQueueProblems` on | KafkaConsumerLagHigh (fraud-detection) | 76.4 s | yes |
+
+In every case the flag flip was the "Change just before" lead. The full
+responder flow, the Playwright suite (5 of 5 passed) and a study dry run in
+both conditions passed on the demo. The run found and fixed 11 defects that
+the synthetic environments could not show, among them an incident view that
+never loaded (NaN in a Prometheus series), a flag that the scripts and the
+rollback could not flip (`productCatalogFailure` is targeted), two alert
+rules on metrics the demo does not export, and a Grafana that froze at the
+demo's memory limit. Details in
+[docs/measurements.md](docs/measurements.md#full-opentelemetry-demo-run-2026-12-09).
+
 The realstack run found a real pipeline bug: OpenSearch rejected every log
 once both `deployment.environment` and `deployment.environment.name` were
 present (dynamic mapping makes the dotted name an object). The collector
@@ -212,11 +245,12 @@ the three repos.
 
 ## Limits and known gaps
 
-* **Not yet run against the full OpenTelemetry Demo.** Its images could not
-  be pulled in the build environment. The `demo-e2e` workflow and
-  `scripts/demo-up.sh` are ready; until they have run, the `ServiceHighCpu`
-  and `KafkaConsumerLagHigh` rules (metric names `jvm_cpu_recent_utilization_ratio`
-  and `kafka_consumer_group_lag`) are unverified.
+* **Run against the full OpenTelemetry Demo once, on one machine** (Mac
+  mini, 2026-12-09). Alert latencies will differ on other hardware; the
+  `ServiceHighCpu` rule watches only the ad container.
+* **Alerts that are not about errors** (CPU, consumer lag) show their signal
+  only when the rule is a simple `<expr> <op> <number>`, and only while
+  Pagerlane can read the alert's generator URL.
 * **No authentication.** The user is a name stored in the browser and sent as
   a header; fine for a demo, not for production.
 * **Scale is unavailable on docker compose** (single named containers). The
