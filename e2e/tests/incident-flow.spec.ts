@@ -75,6 +75,9 @@ test("alert to root cause to mitigation to review export", async ({ page, browse
   await page.getByLabel(/What caused this/).fill(`${flag} feature flag enabled; ${service} requests failing`);
   await page.getByTestId("submit-root-cause").click();
   await expect(page.getByTestId("root-cause")).toContainText(flag);
+  // The root cause can arrive over SSE before the POST returns and closes the
+  // dialog; shortcuts are ignored while a dialog is open, so wait for it.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 
   // Mitigate behind a confirmation that states the exact effect.
   await page.keyboard.press("m");
@@ -86,6 +89,7 @@ test("alert to root cause to mitigation to review export", async ({ page, browse
   await page.getByTestId("confirm-action").click();
   await expect(page.getByRole("status").filter({ hasText: "Logged as audit entry" })).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByTestId("timeline")).toContainText(`Change feature flag ${flag}`);
 
   // Review: draft from the timeline, exported as Markdown.
