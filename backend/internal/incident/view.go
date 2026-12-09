@@ -241,7 +241,7 @@ func (a *Analyzer) Build(ctx context.Context, id int64) (*View, error) {
 			})
 		})
 		run(func() {
-			sig := a.alertSignal(ctx, m, in.ID, in.AlertFingerprint, w.Start, w.End, w.Step)
+			sig := a.alertSignal(ctx, m, in.ID, in.AlertFingerprint, in.Labels, w.Start, w.End, w.Step)
 			set(func() { v.AlertSignal = sig })
 		})
 		run(func() {

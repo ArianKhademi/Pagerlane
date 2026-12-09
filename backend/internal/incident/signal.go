@@ -78,7 +78,7 @@ func (a *Analyzer) alertExpr(ctx context.Context, id int64, fingerprint string) 
 
 // alertSignal returns the alert rule's signal over the window, or nil when
 // the rule has no simple "<expr> <op> <number>" shape.
-func (a *Analyzer) alertSignal(ctx context.Context, m ds.MetricsSource, id int64, fingerprint string, start, end time.Time, step time.Duration) *AlertSignal {
+func (a *Analyzer) alertSignal(ctx context.Context, m ds.MetricsSource, id int64, fingerprint string, labels map[string]string, start, end time.Time, step time.Duration) *AlertSignal {
 	expr := a.alertExpr(ctx, id, fingerprint)
 	sig, op, thr, ok := SplitThreshold(expr)
 	if !ok {
@@ -88,5 +88,28 @@ func (a *Analyzer) alertSignal(ctx context.Context, m ds.MetricsSource, id int64
 	if err != nil || len(series) == 0 {
 		return nil
 	}
-	return &AlertSignal{Expr: sig, Op: op, Threshold: thr, Points: finitePoints(series[0].Points)}
+	return &AlertSignal{Expr: sig, Op: op, Threshold: thr, Points: finitePoints(MatchSeries(series, labels).Points)}
+}
+
+// MatchSeries picks the series whose labels agree with the alert's on every
+// label they share (the rule may return one series per consumer group or
+// container), falling back to the first.
+func MatchSeries(series []ds.Series, alert map[string]string) ds.Series {
+	best, bestShared := 0, -1
+	for i, s := range series {
+		shared, ok := 0, true
+		for k, v := range s.Labels {
+			if av, has := alert[k]; has {
+				if av != v {
+					ok = false
+					break
+				}
+				shared++
+			}
+		}
+		if ok && shared > bestShared {
+			best, bestShared = i, shared
+		}
+	}
+	return series[best]
 }
