@@ -1,0 +1,79 @@
+# Pagerlane on Rigforge's local observability stack (docker compose with
+# deploy/observability/compose.yml in the Rigforge repo: `make obs-up`).
+# Config only: Rigforge's own Prometheus, Alertmanager, Tempo and Loki, its
+# own alert rules, and the fault hooks in scripts/scenarios/rigforge.py.
+#
+#   scripts/rigforge-up.sh   # checks the stack, starts Pagerlane on :8088
+listen: ":8088"
+environment: local
+database_url: ${DATABASE_URL}
+
+datasources:
+  - name: prometheus
+    type: prometheus
+    url: http://localhost:9090
+  - name: alertmanager
+    type: alertmanager
+    url: http://localhost:9093
+  - name: tempo
+    type: tempo
+    url: http://localhost:3200
+  - name: loki
+    type: loki
+    url: http://localhost:3100
+
+routing:
+  metrics: prometheus
+  alerts: alertmanager
+  traces: tempo
+  logs: loki
+
+# Rigforge's rules route on an owner label and set no service_name (a gap
+# against docs/conventions.md, reported rather than remapped). Each of these
+# alerts is about the job pipeline, whose consumer is the worker.
+alert_services:
+  RigforgeDeadLetters: rigforge-worker
+  RigforgeQueueBacklog: rigforge-worker
+  RigforgeRedisRestarted: rigforge-worker
+  RigforgeStageLatencyRegression: rigforge-worker
+
+# Rigforge's collector exports span metrics with a seconds histogram
+# (traces_span_metrics_duration_seconds); the defaults expect milliseconds.
+queries:
+  latency_p95: '1000 * histogram_quantile(0.95, sum by (le) (rate(traces_span_metrics_duration_seconds_bucket{service_name="{{.Service}}",span_kind=~"SPAN_KIND_SERVER|SPAN_KIND_CONSUMER"{{.SpanMatch}}}[{{.Range}}])))'
+  endpoint_latency_p95: '1000 * histogram_quantile(0.95, sum by (span_name, le) (rate(traces_span_metrics_duration_seconds_bucket{service_name="{{.Service}}",span_kind=~"SPAN_KIND_SERVER|SPAN_KIND_CONSUMER"}[{{.Range}}])))'
+  exemplar_series: 'traces_span_metrics_duration_seconds_bucket{service_name="{{.Service}}"}'
+
+# The job pipeline's own state, for causes the request metrics do not show.
+charts:
+  - title: Jobs waiting for a worker (stream lag)
+    query: 'max(redis_stream_group_lag{stream="jobs",group="workers"})'
+    unit: count
+  - title: Workers reading the jobs stream (consumers)
+    query: 'max(redis_stream_group_consumers{stream="jobs",group="workers"})'
+    unit: count
+  - title: Job outcomes per minute
+    query: 'sum(rate(rigforge_jobs_total{outcome!="success"}[{{.Range}}])) * 60'
+    unit: count
+  - title: Redis uptime
+    query: 'max(redis_uptime_in_seconds)'
+    unit: seconds
+  - title: Dead-lettered jobs (jobs:dead length)
+    query: 'max(redis_stream_length{stream="jobs:dead"})'
+    unit: count
+
+analysis:
+  # Jobs arrive about once a minute, so error ratios move in large steps.
+  min_error_ratio: 0.05
+
+scaler:
+  type: none
+  reason: >-
+    On docker compose the workers are two fixed containers. On Kubernetes
+    Rigforge scales them with KEDA on the queue lag.
+
+links:
+  grafana: http://localhost:3000/
+  prometheus: http://localhost:9090/
+  alertmanager: http://localhost:9093/
+  traces: http://localhost:3000/explore?left=%7B%22datasource%22:%22tempo%22,%22queries%22:%5B%7B%22query%22:%22{trace_id}%22%7D%5D%7D
