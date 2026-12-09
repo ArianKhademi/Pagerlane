@@ -1,0 +1,56 @@
+{
+  "flag": "paymentFailure",
+  "variant": "50%",
+  "expected_alert": "ServiceHighErrorRate",
+  "service": "payment",
+  "flip": "2026-12-09T00:53:33.214575+00:00",
+  "alerts_before": [],
+  "all_alerts_seen": [
+    {
+      "labels": {
+        "alertname": "ServiceHighErrorRate",
+        "deployment_environment": "demo",
+        "service_name": "flagd",
+        "severity": "critical",
+        "span_name": "flagd.evaluation.v2.Service/EventStream"
+      },
+      "startsAt": "2026-12-09T00:54:28.287Z",
+      "first_seen": "2026-12-09T00:54:33.299883+00:00"
+    },
+    {
+      "labels": {
+        "alertname": "ServiceHighErrorRate",
+        "deployment_environment": "demo",
+        "service_name": "payment",
+        "severity": "critical",
+        "span_name": "oteldemo.PaymentService/Charge"
+      },
+      "startsAt": "2026-12-09T00:55:13.287Z",
+      "first_seen": "2026-12-09T00:55:13.369323+00:00"
+    },
+    {
+      "labels": {
+        "alertname": "ServiceHighErrorRate",
+        "deployment_environment": "demo",
+        "service_name": "checkout",
+        "severity": "critical",
+        "span_name": "oteldemo.CheckoutService/PlaceOrder"
+      },
+      "startsAt": "2026-12-09T00:55:13.287Z",
+      "first_seen": "2026-12-09T00:55:13.369934+00:00"
+    }
+  ],
+  "match": {
+    "labels": {
+      "alertname": "ServiceHighErrorRate",
+      "deployment_environment": "demo",
+      "service_name": "payment",
+      "severity": "critical",
+      "span_name": "oteldemo.PaymentService/Charge"
+    },
+    "startsAt": "2026-12-09T00:55:13.287Z",
+    "first_seen": "2026-12-09T00:55:13.369323+00:00"
+  },
+  "flip_to_startsAt_s": 100.1,
+  "flip_to_first_seen_s": 100.2
+}

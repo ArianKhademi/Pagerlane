@@ -1,0 +1,9 @@
+{
+  "flag": "productCatalogFailure",
+  "variant": "on",
+  "expected_alert": "ServiceHighErrorRate",
+  "service": "product-catalog",
+  "flip": "2026-12-09T01:12:50.397579+00:00",
+  "alerts_before": [],
+  "all_alerts_seen": []
+}
