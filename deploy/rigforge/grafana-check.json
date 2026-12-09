@@ -1,0 +1,11 @@
+{
+  "grafana": "http://localhost:13000",
+  "range": "now-1h",
+  "alertmanager_uid": "alertmanager",
+  "alertmanager_name": "Alertmanager",
+  "checks": [
+    {"uid": "prometheus", "type": "prometheus", "query": {"expr": "max(redis_stream_group_lag{stream=\"jobs\",group=\"workers\"})", "range": true}},
+    {"uid": "tempo", "type": "tempo", "query": {"queryType": "traceql", "query": "{resource.service.name=\"rigforge-worker\"}", "limit": 20}},
+    {"uid": "loki", "type": "loki", "query": {"expr": "{service_name=\"rigforge-worker\"}", "queryType": "range"}}
+  ]
+}
