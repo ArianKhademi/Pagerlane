@@ -3,8 +3,8 @@
 # Config only: Rigforge's own Prometheus, Alertmanager, Tempo and Loki, its
 # own alert rules, and the fault hooks in scripts/scenarios/rigforge.py.
 #
-#   scripts/rigforge-up.sh   # checks the stack, starts Pagerlane on :8088
-listen: ":8088"
+#   scripts/rigforge-up.sh   # checks the stack, starts Pagerlane on :8089
+listen: ":8089"
 environment: local
 database_url: ${DATABASE_URL}
 
