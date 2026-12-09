@@ -134,3 +134,91 @@ Screenshots of each incident view: [docs/img/demo-run/](img/demo-run/).
 * Smaller: repeated axis labels at low values, "no data" instead of 0% for
   endpoints without errors, pluralisation, an abandoned study attempt
   reported as incomplete, `make-gif.sh` failing on macOS.
+
+## Rigforge and Signalyard, 2026-12-09
+
+Same Mac and Docker VM (13,958 MiB). One stack at a time: Signalyard's kind
+cluster was stopped before Rigforge's compose stack started, and that stack
+was stopped before the OpenTelemetry Demo started. Rigforge's own kind
+cluster (`rigforge-control-plane`, ~2.7 GiB) and an unrelated `open-webui`
+container were running throughout; they belong to other projects.
+
+### Adapter tests
+
+| Result | Command |
+|---|---|
+| Signalyard adapter: 11 of 11 unit tests passed, one of them on a response recorded from Signalyard's `/v1/correlate` | `cd backend && go test -count=1 -v ./internal/datasource/signalyard/` |
+| Loki adapter: 7 of 7 unit tests passed, one of them on a response recorded from Rigforge's Loki | `cd backend && go test -count=1 -v ./internal/datasource/loki/` |
+| Signalyard live test passed: 20 failing traces for payment (one with 5 spans across checkout, frontend, payment), 50 ERROR logs, log → trace → logs resolved | `PAGERLANE_SIGNALYARD=1 go test -count=1 -v ./internal/datasource/livetest/ -run Signalyard` (Signalyard on kind, synthload with `paymentFailure` on) |
+| Loki live test passed: 5 rigforge-worker logs newest first; a trace_id lookup returned 4 logs from rigforge-api (1) and rigforge-worker (3); 0 WARN-or-above logs at that time | `PAGERLANE_RIGFORGE=1 go test -count=1 -v ./internal/datasource/livetest/ -run Loki` |
+| Whole backend: 95 top-level tests passed, 12 skipped (need a live stack or Postgres), 0 failed | `cd backend && go test -count=1 -v ./...` |
+
+### Signalyard: one incident fed by the unified query
+
+synthload (`-metrics`, 4 rps) sent OTLP to Signalyard's Collector for 10
+minutes, then `paymentFailure` was set to 50%. Signalyard has no alerting,
+so a Prometheus that remote-reads Signalyard's Prometheus evaluated
+`ServiceHighErrorRate` (`deploy/signalyard/compose.yaml`).
+
+| Measure | Value | Source |
+|---|---|---|
+| Flip → alert `startsAt` (payment) | 81.4 s | `docs/demo-run/signalyard/paymentFailure.json` |
+| Flip → Pagerlane first saw it | 100.2 s | same file |
+| Incident view | error ratio 32.1% in the anomaly window vs 10.3% baseline; lead: the flag flip; top error log ×196 "Payment request failed. Invalid token."; 20 failing traces from `/v1/correlate` | `docs/img/signalyard/payment-incident.png` |
+
+The baseline is not clean: the remote-read Prometheus also saw an earlier
+3-minute test injection about 15 minutes before, which is inside the
+baseline window (visible in the chart).
+
+### Rigforge: faults that are not changes
+
+Pagerlane on :8089 with `deploy/pagerlane.rigforge.yaml`, one job a minute
+for about 9 hours before R2 and R3 (R1 ran after 2 minutes). Measured with
+`scripts/measure_alert_latency.py --inject`.
+
+| Scenario | Inject (UTC) | Inject → alert `startsAt` | → Pagerlane saw it | Root cause visible in Pagerlane | File |
+|---|---|---|---|---|---|
+| R1 Redis restart | 06:57:47 | 5.3 s | 5.4 s | yes: Redis uptime chart resets; "worker loop error" ×2 | `docs/demo-run/rigforge/R1-redis-restart.json` |
+| R2 object storage resets connections | 16:05:18 | 94.7 s | 95.3 s | yes, after a fix: top error log carries `botocore.exceptions.ConnectionClosedError` (×17) | `docs/demo-run/rigforge/R2-object-storage-resets.json` |
+| R3 workers stopped | 16:09:32 | 610.3 s (rule has `for: 10m`) | 614.0 s | yes, after a fix: "seconds since a worker last read the stream" climbs from the anomaly start; running worker containers drop to 0 | `docs/demo-run/rigforge/R3-workers-stopped.json` |
+
+`rigforge.py reset` after R3 drained 19 queued jobs; the queue was idle
+1.5 minutes after the workers restarted.
+
+### Defects found on Rigforge and Signalyard
+
+Fixed in Pagerlane:
+
+* **The cause of R2 was not on screen.** The worker logs "job ... attempt N
+  failed" and puts the cause in the OTel exception attributes, which
+  Pagerlane dropped. Log records now keep `exception.type: message`, and
+  log groups split by it.
+* **R3's anomaly window started ten minutes late.** The backlog rule has
+  `for: 10m`; without an error-ratio start the window began at the alert
+  minus the rate window. It now starts where the rule's own condition began
+  to hold.
+* **A misleading consumers chart.** `redis_stream_group_consumers` stayed
+  at 2 with both workers stopped (consumers stay registered). Replaced by
+  running worker containers (cAdvisor; it drops about 5 minutes after the
+  stop) and seconds since a worker last read the stream (climbs at once).
+* **Rigforge's alerts have no `service_name`**, so the incident view had no
+  service. `alert_services` in the config names one per alert; the Alerts
+  list marks it as mapped by config.
+* **Latency was meaningless on Rigforge** (below). It is read from
+  Rigforge's job histograms instead of span metrics.
+
+Found in the other projects, reported, not changed (they are their repos):
+
+* **Rigforge: span metric buckets are nanoseconds.** The Collector's
+  `spanmetrics` buckets are written as bare numbers (`[0.005, 0.01, ...]`),
+  which it parses as durations in nanoseconds: every span lands in `+Inf`
+  (`traces_span_metrics_duration_seconds_bucket` has `le` 1e-09 ... 1.6e-07).
+  Fix there: `[5ms, 10ms, ...]`.
+* **Rigforge: no `service_name` on its alert rules** (they route on
+  `owner`), a gap against docs/conventions.md.
+* **Rigforge: Grafana's port 3000** collides with any other local app on
+  3000; here it ran as a copy of the same image on :13000.
+* **Signalyard's query API** has no alerts, no PromQL, no error or severity
+  filter and no search across services: Pagerlane uses it for traces and
+  logs only, filters errors and severity itself, and reads metrics and
+  alerts from Signalyard's Prometheus and an Alertmanager it adds.
