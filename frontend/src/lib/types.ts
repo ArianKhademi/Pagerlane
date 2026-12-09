@@ -105,6 +105,7 @@ export type IncidentView = {
   request_rate: Metric;
   series: Record<string, Point[] | null>;
   scope?: string;
+  alert_signal?: { expr: string; op: string; threshold: number; points: Point[] | null } | null;
   endpoints: Endpoint[] | null;
   affected_services: AffectedService[] | null;
   changes: Change[] | null;

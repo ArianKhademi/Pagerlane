@@ -12,6 +12,13 @@ import { Timeline } from "../components/Timeline";
 import { TraceView } from "../components/TraceView";
 import { Badge, Dialog, Disclosure, ErrorState, StateBox, severityTone } from "../components/ui";
 
+// Alert-signal values have no fixed unit (cores, messages, ratios).
+function sigFmt(x: number) {
+  if (x === 0) return "0";
+  const a = Math.abs(x);
+  return a >= 100 ? x.toFixed(0) : a >= 1 ? x.toFixed(1) : x.toPrecision(2);
+}
+
 function plural(n: number, word: string) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
@@ -263,6 +270,7 @@ export function IncidentPage({ meta }: { meta?: Meta }) {
                 <strong>{TERMS.anomalyWindow}:</strong> <span className="num">{time(w.anomaly_start)} – {time(w.anomaly_end)}</span> ({duration(anomalyMs)}).{" "}
                 <span className="muted">{w.anomaly_source === "metric" ? `Start found where the error ratio crossed ${pct(w.threshold)} (baseline ${pct(w.baseline)}).` : "No clear start in the error ratio; using the alert start minus the rule's rate window."}</span>
               </p>
+              {v.alert_signal && (v.alert_signal.points ?? []).length > 0 && <p className="mt-1"><strong>Alert signal:</strong> <span className="num">{sigFmt((v.alert_signal.points ?? [])[(v.alert_signal.points ?? []).length - 1].v)}</span> now, fires when {v.alert_signal.op} <span className="num">{sigFmt(v.alert_signal.threshold)}</span> (chart under System state).</p>}
               <p className="mt-1"><strong>Change just before:</strong> {topChange ? <span>{topChange.summary} <span className="muted">({dateTime(topChange.at)})</span></span> : <span className="muted">no flag flips or deploys recorded in the 2 hours before the anomaly.</span>}</p>
               <p className="mt-1"><strong>Top error log:</strong> {v.log_groups?.[0] ? <span className="mono text-xs">{v.log_groups[0].count}× {v.log_groups[0].pattern}</span> : <span className="muted">none in the anomaly window.</span>}</p>
             </div>
@@ -308,6 +316,13 @@ export function IncidentPage({ meta }: { meta?: Meta }) {
           <Disclosure id="state" title="System state" shortcut="s" open={open.state} onToggle={() => toggle("state")}
             summary="Click any point to see the traces and logs at that moment">
             <SectionState s={v.sections.metrics} what="metrics" />
+            {v.alert_signal && (
+              <div className="mb-4">
+                <LineChart id="c-sig" title={`Alert signal (${incident.alertname})`} points={v.alert_signal.points} fmt={sigFmt} tickFmt={sigFmt} start={w.start} end={w.end}
+                  anomalyStart={w.anomaly_start} anomalyEnd={w.anomaly_end} baseline={v.alert_signal.threshold} baselineLabel={`Fires when ${v.alert_signal.op}`} selected={focus} onSelect={selectAt} />
+                <p className="muted mt-1 text-xs">The rule's own query: <code className="mono break-all">{v.alert_signal.expr}</code></p>
+              </div>
+            )}
             <div className="grid gap-4 xl:grid-cols-2">
               <LineChart id="c-err" title={TERMS.errorRatio} points={v.series.error_ratio} fmt={(x) => pct(x, 1)} tickFmt={(x) => pct(x, x !== 0 && x < 0.1 ? 1 : 0)} start={w.start} end={w.end}
                 anomalyStart={w.anomaly_start} anomalyEnd={w.anomaly_end} baseline={v.error_ratio.baseline} selected={focus} onSelect={selectAt} />
