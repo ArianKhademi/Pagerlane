@@ -15,7 +15,7 @@ export const TERMS = {
   callers: "Callers",
   dependencies: "Dependencies",
   recentChanges: "Recent changes",
-  errorLogs: "Error logs",
+  errorLogs: "Warning and error logs",
   failingTraces: "Failing traces",
   exemplars: "Exemplars",
   rootCause: "Root cause",
