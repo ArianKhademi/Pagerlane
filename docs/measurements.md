@@ -284,3 +284,29 @@ healthy and R2 rows above remain the data-source results. The demo's
 Grafana role re-check was not run: the demo was started (17:43:48Z) and
 brought down again (17:45:42Z) before its check, when re-runs were put on
 hold. Source: `docs/img/grafana-baseline/rigforge-recheck/check.json`.
+
+### Demo Grafana re-check (17:56Z)
+
+Lock taken with the shared script at 17:49:32Z. The demo (`scripts/demo-up.sh`)
+was ready at 17:50:24Z beside Signalyard's idle kind node; containers used
+11.0–11.4 GiB of the VM's 13.6 GiB from then to 17:55:51Z. Check at 17:56:32Z
+(`docs/img/grafana-baseline/demo-recheck/check.json`):
+
+| Check | Result |
+|---|---|
+| Anonymous visitor | Grafana 13.1.0, `role: Viewer`, `signedIn: false`, `anonymousEnabled: true`, Explore opens with no login wall |
+| Prometheus (webstore-metrics) | 200, 8 frames, 34 rows, 167 ms |
+| Tempo (pagerlane-tempo, payment errors) | 200, 1 frame, 0 rows (no payment error traces) |
+| Jaeger (webstore-traces, payment) | 200, 1 frame, 1 row |
+| OpenSearch (webstore-logs, ERROR) | 200, 1 frame, 350 rows, 1635 ms |
+| Alertmanager view | 200, 6 firing ServiceHighErrorRate: frontend GET /api/products/index, /api/products/[productId]/index, /api/recommendations and POST /api/checkout at 100%; frontend-proxy GET 20.4%, POST 7.9% |
+
+Role and data sources work as the baseline needs, but the demo was **not
+healthy**. With every flag off, `product-catalog` and `checkout` were being
+OOM-killed at the demo's own 20 MiB memory limits (Docker events: `oom`, then
+`die` exit 137). By 17:57:05Z `product-catalog` had restarted 21 times and
+`checkout` 10 times, so the frontend failed its calls and the alerts above
+fired. That is a demo-side problem, not a Grafana one. Before this check
+counts as a healthy baseline, those limits need looking at (the earlier
+16:29Z healthy check did not show it). The demo was brought down at 17:57Z,
+which released the lock (status `free` at 17:57:28Z).
