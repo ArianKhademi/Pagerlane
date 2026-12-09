@@ -83,6 +83,9 @@ type Alert struct {
 	EndsAt       time.Time         `json:"ends_at"`
 	GeneratorURL string            `json:"generator_url"`
 	SilencedBy   []string          `json:"silenced_by"`
+	// ServiceFromConfig is set when the alert has no service_name label and
+	// ServiceName came from the alert_services map in Pagerlane's config.
+	ServiceFromConfig bool `json:"service_from_config,omitempty"`
 }
 
 // Matcher is an Alertmanager label matcher.

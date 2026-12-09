@@ -20,12 +20,16 @@ type Config struct {
 	ServiceName string               `yaml:"service_name"`
 	DataSources []ds.Config          `yaml:"datasources"`
 	Routing     map[ds.Signal]string `yaml:"routing"`
-	Queries     Queries              `yaml:"queries"`
-	Analysis    Analysis             `yaml:"analysis"`
-	Flags       FlagsConfig          `yaml:"flags"`
-	Scaler      ScalerConfig         `yaml:"scaler"`
-	Links       Links                `yaml:"links"`
-	Study       Study                `yaml:"study"`
+	// AlertServices names the service for alerts whose rules set no
+	// service_name label (alert name -> service.name). Such alerts are
+	// marked in the UI as mapped by config.
+	AlertServices map[string]string `yaml:"alert_services"`
+	Queries       Queries           `yaml:"queries"`
+	Analysis      Analysis          `yaml:"analysis"`
+	Flags         FlagsConfig       `yaml:"flags"`
+	Scaler        ScalerConfig      `yaml:"scaler"`
+	Links         Links             `yaml:"links"`
+	Study         Study             `yaml:"study"`
 	// ActionSecret signs confirmation tokens. Set PAGERLANE_ACTION_SECRET.
 	ActionSecret string `yaml:"-"`
 }

@@ -49,7 +49,7 @@ export function AlertsPage() {
             <li key={a.fingerprint} className="card flex flex-wrap items-center gap-3 p-3">
               <Badge tone={severityTone(a.severity)}>{a.severity || "no severity"}</Badge>
               <div className="min-w-0 flex-1">
-                <div className="font-semibold">{a.alertname} <span className="mono muted text-sm font-normal">service.name={a.service_name || "?"}</span></div>
+                <div className="font-semibold">{a.alertname} <span className="mono muted text-sm font-normal">service.name={a.service_name || "?"}{a.service_from_config ? " (mapped in config: the alert has no service_name label)" : ""}</span></div>
                 <div className="muted truncate text-sm">{a.summary || a.description}</div>
               </div>
               <div className="num muted text-sm">since {time(a.starts_at)} · {duration(now - new Date(a.starts_at).getTime())}</div>
