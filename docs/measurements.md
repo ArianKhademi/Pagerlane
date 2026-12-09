@@ -316,3 +316,66 @@ fired. That is a demo-side problem, not a Grafana one. Before this check
 counts as a healthy baseline, those limits need looking at (the earlier
 16:29Z healthy check did not show it). The demo was brought down at 17:57Z,
 which released the lock (status `free` at 17:57:28Z).
+
+### Demo clean baseline: memory limits, Tempo, S1 (2026-12-09, 18:36–19:38Z)
+
+All under Pagerlane's lock, taken with the shared script at 18:36:47Z and
+released by `scripts/demo-down.sh` at 19:38:15Z. Signalyard's kind node
+(about 7.8 GiB) ran beside the demo, idle.
+
+**Memory limits** (`deploy/demo/compose.pagerlane.yaml`; upstream files unchanged):
+
+| Service | Upstream | Now | Why |
+|---|---|---|---|
+| product-catalog | 20M, GOMEMLIMIT 16MiB | 64M, GOMEMLIMIT 48MiB | OOM-killed 21 times between 17:50 and 17:57Z, every flag off |
+| checkout | 20M, GOMEMLIMIT 16MiB | 64M, GOMEMLIMIT 48MiB | OOM-killed 10 times in the same window |
+| flagd | 75M, GOMEMLIMIT 60MiB | 160M, GOMEMLIMIT 128MiB | 15-min run 1 (18:37:51–18:53:12Z, 64M fix only): 0 restarts and 0 oom/die events, but flagd reached 60.8 MiB, ran at ~5–6 cores (GC at the soft limit) and from 18:45Z its callers cancelled ResolveBoolean (error ratio 2% → 61%); ServiceHighErrorRate fired on flagd with nothing injected |
+| payment | 140M | 256M | the S1 service; peaked at 132.4 MiB (95%) in run 1 |
+
+**15-minute run 2, every flag off** (19:06:11–19:21:27Z, all four limits):
+0 restarts in every demo container, 0 `oom`/`die` Docker events, 0 alerts in
+Alertmanager and 0 in Pagerlane. Peaks: product-catalog 45.2 MiB, checkout
+39.8, payment 149.4, flagd 110.8 (it moved between 67 and 114 MiB; garbage
+collection kept up, 0.8% CPU at the end). Closest to their own limits:
+opensearch 976.7/1024, accounting 145.3/160, astronomy-db 70.8/80. None
+restarted, but these are the next to watch. Docker containers peaked at
+11.5 GiB of the VM's 13.6 GiB, Signalyard's node included.
+
+**Tempo "0 rows" cause.** Not the data-source URL and not ingestion: Tempo
+received spans (`tempo_distributor_spans_received_total`), and Tempo and
+Jaeger held the same traces (one payment trace and 200 frontend traces in
+the same windows). The check's only Tempo query was Pagerlane's own incident
+query, `{ resource.service.name = "payment" && status = error }`, which is
+rightly empty on a healthy demo. The check now also searches
+`{ resource.service.name = "payment" }`. Separately, Pagerlane's
+`links.traces` pointed at data source uid `tempo`, which the demo Grafana
+does not have (its Tempo is `pagerlane-tempo`); fixed. Pagerlane reads demo
+traces from Tempo; the study README says which source each tool uses.
+
+**Baseline check** (19:22Z, `docs/img/grafana-baseline/demo-recheck/check.json`):
+anonymous `role: Viewer`, Explore with no login wall; Prometheus 200 (11
+frames, 248 rows); Tempo all payment traces 200 (20 rows); Tempo payment
+error traces 200 (1 row); Jaeger 200 (44 rows); OpenSearch ERROR logs 200 (6
+rows); Alertmanager view 200, nothing firing.
+
+**S1 end to end** (`docs/demo-run/S1-clean-baseline.json`): after
+`scripts/scenarios/reset.sh` and 2 minutes of baseline, paymentFailure 50%
+at 19:31:20Z. ServiceHighErrorRate on payment (Charge) and on checkout
+(PlaceOrder) started at 19:32:58Z: **97.6 s** from the flip to `startsAt`, and
+Alertmanager listed it at 100.2 s (earlier runs: 100.1 s and 180.1 s). Pagerlane incident
+17: lead "Feature flag paymentFailure changed from "off" to "50%"" (recorded
+19:31:30Z), top log "Payment request failed. Invalid token." ×5, 4 error
+traces, callers checkout, frontend, frontend-proxy, load-generator: as
+before. `reset.sh` resolved it and the alerts cleared in 162 s.
+
+An earlier injection at 19:22:43Z (254.7 s to `startsAt`) is not the result:
+an incident opened at 16:40Z by the previous S1 re-run had never been
+resolved (that run turned the flags off but skipped `reset.sh`), so
+Pagerlane attached the new alert to it and showed the 16:36Z flip as the
+lead. Run `reset.sh` after every S1, not only `all_flags_off`.
+
+Also fixed: `demo_compose` now passes `DEMO_VERSION` itself. The demo's
+`.env` says `latest`, so a direct `demo_compose up` pulled upstream's
+`latest-*` images; the new recommendation image's health check needs `nc`,
+which it lacks, so the frontend never started. Every result above ran on
+the 3.1.0 images.
