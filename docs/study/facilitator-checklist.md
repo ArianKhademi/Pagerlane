@@ -50,6 +50,23 @@ below are from the runs in docs/measurements.md on one Mac (Docker VM
       The first line must say `"role":"Viewer"`, and every data source line
       `"http":200` with `rows` above 0 and no `explore_error_text`. (Tempo
       error-trace search can be 0 rows on a healthy demo; that is fine.)
+- [ ] **Check no services restarted since the last session.** A restart or
+      OOM kill between sessions changes what the next participant sees (a
+      service down, alerts firing, a gap in the charts). Run, for the
+      environment that is up (`opentelemetry-demo` or `rigforge`):
+
+      ```sh
+      docker ps -a --filter label=com.docker.compose.project=opentelemetry-demo -q \
+        | xargs docker inspect -f '{{.Name}} restarts={{.RestartCount}} oom={{.State.OOMKilled}} status={{.State.Status}} started={{.State.StartedAt}}' \
+        | grep -v 'restarts=0 oom=false status=running'
+      ```
+
+      It must print nothing. Any line is a container that restarted, was
+      OOM-killed or is not running: note it, and if its `started` time is
+      after the previous session began, treat that session's data as
+      suspect. Restart counts reset only when the stack is recreated, so a
+      count that grew since the last check is the signal. Docker use: run it
+      while Pagerlane holds the shared lock (the stack's up script took it).
 - [ ] Reset and confirm a clean slate in the running environment:
   - Demo: `scripts/scenarios/reset.sh` until it prints `clear: no firing alerts`.
     It also resolves incidents left open by an earlier run; turning the flags
