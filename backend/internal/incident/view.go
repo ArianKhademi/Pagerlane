@@ -98,6 +98,20 @@ func Render(tmpl, service string, rng time.Duration) (string, error) {
 	return b.String(), err
 }
 
+// finitePoints drops NaN and ±Inf points. Prometheus returns NaN for a
+// ratio whose denominator is zero (a step with no requests); JSON cannot
+// encode NaN, so one such point used to make the whole view an empty 200.
+// Found on the full OpenTelemetry Demo.
+func finitePoints(pts []ds.Point) []ds.Point {
+	out := make([]ds.Point, 0, len(pts))
+	for _, p := range pts {
+		if !math.IsNaN(p.V) && !math.IsInf(p.V, 0) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 func ptr(v float64) *float64 {
 	if math.IsNaN(v) || math.IsInf(v, 0) {
 		return nil
@@ -140,8 +154,8 @@ func (a *Analyzer) Build(ctx context.Context, id int64) (*View, error) {
 			var series []ds.Series
 			series, err = m.QueryRange(ctx, q, w.Start, w.End, w.Step)
 			if err == nil && len(series) > 0 {
-				v.Series["error_ratio"] = series[0].Points
-				w = DetectAnomaly(w, series[0].Points, in.AlertStartsAt, a.Cfg.BaselineGap, a.Cfg.MinErrorRatio, a.Cfg.BaselineFactor, exclude...)
+				v.Series["error_ratio"] = finitePoints(series[0].Points)
+				w = DetectAnomaly(w, v.Series["error_ratio"], in.AlertStartsAt, a.Cfg.BaselineGap, a.Cfg.MinErrorRatio, a.Cfg.BaselineFactor, exclude...)
 			}
 		}
 		v.Sections["metrics"] = sectionFromErr(err, len(v.Series["error_ratio"]) == 0,
@@ -189,7 +203,7 @@ func (a *Analyzer) Build(ctx context.Context, id int64) (*View, error) {
 					continue
 				}
 				if s, err := m.QueryRange(ctx, q, w.Start, w.End, w.Step); err == nil && len(s) > 0 {
-					set(func() { v.Series[name] = s[0].Points })
+					set(func() { v.Series[name] = finitePoints(s[0].Points) })
 				}
 			}
 			set(func() {
