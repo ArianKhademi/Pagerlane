@@ -9,6 +9,8 @@
 // CHECKS.json: {"grafana": "http://localhost:3000", "alertmanager_uid": "alertmanager",
 //   "range": "now-1h", "checks": [{"uid": "prometheus", "type": "prometheus",
 //   "query": {"expr": "up"}}, ...]}
+// A check may carry "name" (default: its uid) when one data source is checked
+// with more than one query.
 // Needs Playwright (the e2e/ package's install). Prints one JSON line per check.
 import { createRequire } from "node:module";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -56,13 +58,14 @@ for (const c of cfg.checks) {
   const body = await res.json().catch(() => ({}));
   const frames = body.results?.A?.frames ?? [];
   const rows = frames.reduce((n, f) => n + (f.data?.values?.[0]?.length ?? 0), 0);
-  const r = { uid: c.uid, type: c.type, http: res.status, ms: Date.now() - t0, frames: frames.length, rows, error: body.results?.A?.error ?? body.message };
+  const name = c.name ?? c.uid;
+  const r = { name, uid: c.uid, type: c.type, http: res.status, ms: Date.now() - t0, frames: frames.length, rows, error: body.results?.A?.error ?? body.message };
 
   const panes = { a: { datasource: c.uid, queries: [q], range: { from, to: "now" } } };
   const url = `${base}/explore?schemaVersion=1&orgId=1&panes=${encodeURIComponent(JSON.stringify(panes))}`;
   await page.goto(url);
   await page.waitForTimeout(6000);
-  const shot = path.join(outDir, `explore-${c.uid}.png`);
+  const shot = path.join(outDir, `explore-${name}.png`);
   await page.screenshot({ path: shot });
   const text = (await page.locator("body").innerText()).replace(/\s+/g, " ");
   r.explore_url = url;

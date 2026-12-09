@@ -60,7 +60,7 @@ links:
   grafana: http://localhost:8080/grafana/
   prometheus: http://localhost:9090/
   alertmanager: http://localhost:9093/
-  traces: http://localhost:8080/grafana/explore?left=%7B%22datasource%22:%22tempo%22,%22queries%22:%5B%7B%22query%22:%22{trace_id}%22%7D%5D%7D
+  traces: http://localhost:8080/grafana/explore?left=%7B%22datasource%22:%22pagerlane-tempo%22,%22queries%22:%5B%7B%22query%22:%22{trace_id}%22%7D%5D%7D
 
 # The study task set: 3 tasks per participant, at most one flag flip. S1
 # runs on the OpenTelemetry Demo, R2 and R3 on Rigforge; each environment
