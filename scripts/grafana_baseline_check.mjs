@@ -34,9 +34,15 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
 const page = await ctx.newPage();
 
-const user = await (await fetch(`${base}/api/user`)).json().catch(() => ({}));
 const settings = await (await fetch(`${base}/api/frontend/settings`)).json();
-const anon = { role: settings.bootData?.user?.orgRole ?? user.orgRole ?? "?", anonymousEnabled: settings.anonymousEnabled };
+// The anonymous visitor's role, as the Grafana page itself sees it.
+await page.goto(`${base}/explore`);
+const boot = await page.evaluate(() => {
+  const u = window.grafanaBootData?.user ?? {};
+  return { role: u.orgRole, signedIn: u.isSignedIn, login: u.login };
+});
+const anon = { role: boot.role ?? "?", signedIn: boot.signedIn, anonymousEnabled: settings.anonymousEnabled,
+  explore: !/\/login/.test(page.url()) };
 console.log(JSON.stringify({ grafana: base, version: settings.buildInfo?.version, anonymous: anon }));
 
 for (const c of cfg.checks) {
