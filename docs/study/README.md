@@ -102,18 +102,17 @@ so Rigforge's Grafana container cannot start. The override: run the same
 image on 13000, on Rigforge's network, with the same settings:
 
 ```sh
-docker run -d --name pagerlane-rigforge-grafana --network rigforge_default \
-  -p 127.0.0.1:13000:3000 \
-  -e GF_AUTH_ANONYMOUS_ENABLED=true -e GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer \
-  -e GF_USERS_VIEWERS_CAN_EDIT=true -e GF_SECURITY_ADMIN_PASSWORD=admin \
-  -e GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/overview.json \
-  rigforge-grafana
+scripts/rigforge-grafana.sh up     # takes the shared Docker lock (CLAUDE.md)
 ```
+
+The script sets the role itself (`GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer`,
+`GF_USERS_VIEWERS_CAN_EDIT=true`), so the Rigforge baseline does not depend
+on Rigforge's compose file.
 
 `deploy/pagerlane.rigforge.yaml` (`links:`) and
 `deploy/rigforge/grafana-check.json` point at 13000; change both back to
 3000 on a machine where 3000 is free. Remove the container afterwards
-(`docker rm -f pagerlane-rigforge-grafana`).
+(`scripts/rigforge-grafana.sh down`).
 
 `node scripts/grafana_baseline_check.mjs
 deploy/rigforge/grafana-check.json OUTDIR` (and
