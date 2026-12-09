@@ -112,15 +112,20 @@ type Study struct {
 	Scenarios []Scenario `yaml:"scenarios"`
 }
 
-// Scenario is one scripted incident.
+// Scenario is one scripted incident. A flag-flip scenario sets Flag and
+// Variant; any other sets Inject, the command that causes it. Environment
+// names the stack it runs on (each has its own Pagerlane and Grafana).
 type Scenario struct {
-	ID        string `yaml:"id" json:"id"`
-	Title     string `yaml:"title" json:"title"`
-	Flag      string `yaml:"flag" json:"flag"`
-	Variant   string `yaml:"variant" json:"variant"`
-	AlertName string `yaml:"alertname" json:"alertname"`
-	Service   string `yaml:"service" json:"service"`
-	RootCause string `yaml:"root_cause" json:"-"`
+	ID          string `yaml:"id" json:"id"`
+	Title       string `yaml:"title" json:"title"`
+	Environment string `yaml:"environment" json:"environment"`
+	Flag        string `yaml:"flag" json:"flag,omitempty"`
+	Variant     string `yaml:"variant" json:"variant,omitempty"`
+	Inject      string `yaml:"inject" json:"inject"`
+	Reset       string `yaml:"reset" json:"reset"`
+	AlertName   string `yaml:"alertname" json:"alertname"`
+	Service     string `yaml:"service" json:"service"`
+	RootCause   string `yaml:"root_cause" json:"-"`
 }
 
 // Defaults fills unset values.

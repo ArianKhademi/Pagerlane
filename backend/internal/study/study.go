@@ -99,6 +99,28 @@ func BuildSchedule(scenarios []config.Scenario, participants int) []Assignment {
 	return out
 }
 
+// CheckTaskSet enforces the task-set rules: every participant does every
+// scenario, so there must be exactly three, at most one of them a flag
+// flip, each with a way to inject it.
+func CheckTaskSet(scenarios []config.Scenario) error {
+	if len(scenarios) != 3 {
+		return fmt.Errorf("the study has 3 tasks per participant; %d scenarios are configured", len(scenarios))
+	}
+	flags := 0
+	for _, s := range scenarios {
+		if s.Flag != "" {
+			flags++
+		}
+		if s.Flag == "" && s.Inject == "" {
+			return fmt.Errorf("scenario %s has neither a flag nor an inject command", s.ID)
+		}
+	}
+	if flags > 1 {
+		return fmt.Errorf("at most 1 flag-flip scenario per participant; %d are configured", flags)
+	}
+	return nil
+}
+
 // NewPlan builds the plan for the configured scenarios and 5 participants.
 func NewPlan(scenarios []config.Scenario, participants int) *Plan {
 	return &Plan{Scenarios: scenarios, Schedule: BuildSchedule(scenarios, participants)}

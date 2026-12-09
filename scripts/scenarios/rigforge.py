@@ -12,6 +12,9 @@ started again with `docker start`).
     rigforge.py workers stop|start  stop or start both worker containers
     rigforge.py wait-idle [SECONDS] wait until the jobs stream has no lag and nothing pending
     rigforge.py status              stream lag, pending, dead letters, toxics, workers
+    rigforge.py inject R1|R2|R3     cause a study scenario (docs/study/scenarios.md)
+    rigforge.py reset               undo every fault, wait for the queue to drain, resolve
+                                    open Pagerlane incidents (PAGERLANE_URL, default :8089)
     rigforge.py cleanup             delete the assets this script created
 
 Standard library only. Environment: RIGFORGE_DIR (default ../Rigforge next to
@@ -155,6 +158,37 @@ def status():
     print(json.dumps({"lag": lg, "pending": pend, "dead_letters": int(dead or 0), "toxics": [t["name"] for t in ts], "workers": states}))
 
 
+PAGERLANE = os.environ.get("PAGERLANE_URL", "http://localhost:8089").rstrip("/")
+
+
+def inject(scenario):
+    if scenario == "R1":  # Redis restarts under the job queue
+        redis_restart()
+    elif scenario == "R2":  # object storage resets every connection; jobs fail 3 attempts
+        toxic("reset")
+        submit(3)
+    elif scenario == "R3":  # no worker is consuming while uploads keep arriving
+        workers("stop")
+        submit(8)
+    else:
+        sys.exit("usage: rigforge.py inject R1|R2|R3")
+    log(f"injected {scenario}")
+
+
+def reset():
+    toxic("clear")
+    workers("start")
+    wait_idle(900)
+    _, incs = req("GET", f"{PAGERLANE}/api/incidents")
+    for i in incs:
+        if i["status"] != "resolved":
+            req("POST", f"{PAGERLANE}/api/incidents/{i['id']}/phase", {"phase": "review"},
+                {"X-Pagerlane-User": "study-facilitator"})
+            log("resolved incident", i["id"])
+    log("reset done. Rigforge's alerts clear on their own: RigforgeDeadLetters after its 15 min window, "
+        "RigforgeRedisRestarted after 10 min; wait for Pagerlane's Alerts page to be empty")
+
+
 def cleanup():
     tok = token()
     assets = api(tok, "GET", "/api/assets")
@@ -169,7 +203,8 @@ def cleanup():
 
 def main():
     cmds = {"submit": submit, "trickle": trickle, "toxic": toxic, "redis-restart": redis_restart,
-            "workers": workers, "wait-idle": wait_idle, "status": status, "cleanup": cleanup}
+            "workers": workers, "wait-idle": wait_idle, "status": status, "cleanup": cleanup,
+            "inject": inject, "reset": reset}
     if len(sys.argv) < 2 or sys.argv[1] not in cmds:
         sys.exit(__doc__)
     cmds[sys.argv[1]](*sys.argv[2:])
