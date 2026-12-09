@@ -87,7 +87,10 @@ func TestSearchLogsMapsStreamsToConventions(t *testing.T) {
 	if !r.Timestamp.Equal(t0.Add(2 * time.Minute)) {
 		t.Errorf("ts = %v", r.Timestamp)
 	}
-	if recs[1].SeverityText != "WARNING" {
+	if r.Exception != "ConnectionResetError: [Errno 104] Connection reset by peer" {
+		t.Errorf("exception = %q", r.Exception)
+	}
+	if recs[1].SeverityText != "WARNING" || recs[1].Exception != "" {
 		t.Errorf("second = %+v", recs[1])
 	}
 }
