@@ -116,3 +116,39 @@ func TestRoutesAsLogsOnly(t *testing.T) {
 		t.Error("loki cannot serve traces")
 	}
 }
+
+// testdata/rigforge-recorded.json is a real response from Rigforge's Loki
+// (2026-12-09), for one job's trace: the api's request log and three
+// worker lines, each in its own stream because Loki merges structured
+// metadata into the stream labels.
+func TestRecordedRigforgeResponse(t *testing.T) {
+	body, err := os.ReadFile("testdata/rigforge-recorded.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got url.Values
+	a := adapter(t, body, &got)
+	const trace = "0a30ad0ebe749af25538b8d542907420"
+	recs, err := a.SearchLogs(context.Background(), ds.LogQuery{TraceID: trace, Start: t0, End: t0.Add(time.Hour), Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q := got.Get("query"); q != `{service_name=~".+"} | trace_id="`+trace+`"` {
+		t.Errorf("query = %s", q)
+	}
+	if len(recs) != 4 {
+		t.Fatalf("records = %d", len(recs))
+	}
+	want := []string{"job 5b6393c8-a0a6-46c7-8ce0-c136b86eaaa0 done", "", "job 5b6393c8-a0a6-46c7-8ce0-c136b86eaaa0 attempt 1 starting", "request"}
+	for i, r := range recs {
+		if r.TraceID != trace || r.SeverityText != "INFO" || len(r.SpanID) != 16 {
+			t.Errorf("record %d = %+v", i, r)
+		}
+		if want[i] != "" && r.Body != want[i] {
+			t.Errorf("record %d body = %q, want %q", i, r.Body, want[i])
+		}
+	}
+	if recs[3].ServiceName != "rigforge-api" || recs[0].ServiceName != "rigforge-worker" {
+		t.Errorf("services = %s, %s", recs[0].ServiceName, recs[3].ServiceName)
+	}
+}
