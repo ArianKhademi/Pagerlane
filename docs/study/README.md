@@ -93,6 +93,17 @@ data sources are the ones Pagerlane reads, and the alerts are the same:
 | OpenTelemetry Demo | Prometheus, Tempo, Jaeger, OpenSearch (logs) | the external Alertmanager data source (Alerting → choose Alertmanager) |
 | Rigforge | Prometheus, Tempo, Loki, Pyroscope | the Alertmanager data source |
 
+**Trace source per tool.**
+
+| Environment | Pagerlane reads traces from | Grafana offers |
+|---|---|---|
+| OpenTelemetry Demo | **Tempo** (`routing.traces: tempo` in `deploy/pagerlane.yaml`; the demo collector sends every span to both Tempo and Jaeger) | **Tempo** (data source `pagerlane-tempo`, the same store and the same TraceQL Pagerlane sends: `{ resource.service.name = "payment" && status = error }`) and the demo's own **Jaeger** (`webstore-traces`) |
+| Rigforge | Tempo | Tempo |
+
+On a healthy demo the error-trace search returns nothing; that is correct,
+not a broken data source. `{ resource.service.name = "payment" }` shows the
+traces are there.
+
 Start every Grafana task with the time range **Last 1 hour**, Pagerlane's
 incident window. 
 
