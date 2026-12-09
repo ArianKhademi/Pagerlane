@@ -222,3 +222,26 @@ Found in the other projects, reported, not changed (they are their repos):
   filter and no search across services: Pagerlane uses it for traces and
   logs only, filters errors and severity itself, and reads metrics and
   alerts from Signalyard's Prometheus and an Alertmanager it adds.
+
+### OpenTelemetry Demo: Grafana baseline and S1 re-run
+
+The demo was started again (`scripts/demo-up.sh`, 16:24Z) after Rigforge's
+stack was stopped.
+
+| Check | Result | Source |
+|---|---|---|
+| Anonymous Explore, healthy system, last hour | Prometheus 200 (6 frames), Tempo 200 (0 error traces, as expected), Jaeger 200 (14 traces), OpenSearch 200 (6 ERROR logs); no login wall, no query error | `docs/img/grafana-baseline/demo-healthy/check.json` |
+| S1 re-run: flip → `startsAt` (payment) | 180.1 s (first run: 100.1 s); Pagerlane saw it at 195.3 s | `docs/demo-run/S1-recheck.json` |
+| Same moment in Grafana | Explore: Prometheus 12 frames, Tempo 7 error traces, Jaeger 37 traces, OpenSearch 9 ERROR logs; Grafana's Alertmanager view lists the same 2 firing alerts as Pagerlane (ServiceHighErrorRate on payment and checkout) | `docs/img/grafana-baseline/demo-S1/check.json` |
+| Pagerlane lead on S1 | "Feature flag paymentFailure changed from "off" to "50%"" | `docs/img/scenarios/S1-payment-incident.png` |
+
+Rigforge's Grafana (Grafana 13.0.14, anonymous Viewer with Explore) was
+checked the same way: Prometheus, Tempo and Loki answered 200 with data on
+a healthy system and during R2, and its Alertmanager view listed the same
+alerts as Pagerlane (RigforgeDeadLetters and two
+RigforgeStageLatencyRegression): `docs/img/grafana-baseline/rigforge-*`.
+The `explore_error_text` field in those two Rigforge files came from an
+earlier version of the script that matched the word "error" anywhere on
+the page (it matched Loki's level legend); the screenshots show no error.
+The demo's Grafana gives anonymous users the Admin role (its own
+grafana.ini), Rigforge's the Viewer role with Explore.
