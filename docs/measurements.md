@@ -266,24 +266,30 @@ no lock. No result above comes from that window, and the Signalyard and
 Rigforge session logs show no lock of theirs in it. Between 16:55 and 17:38 the earlier run only polled
 `docker ps`; it measured nothing.
 
-### Rigforge Grafana role re-check (17:43Z)
+### Rigforge Grafana re-check (18:22Z)
 
-`scripts/rigforge-grafana.sh up` (Pagerlane sets the role, not Rigforge's
-repo), then `node scripts/grafana_baseline_check.mjs
-deploy/rigforge/grafana-check.json docs/img/grafana-baseline/rigforge-recheck`,
-under Pagerlane's lock:
+Lock taken with the shared script at 18:09:55Z. Rigforge's compose
+containers were started (`docker start`, 18:10:45Z; not `rigforge-grafana-1`,
+whose port 3000 is taken), then `scripts/rigforge-up.sh` (job trickle, one a
+minute) and `scripts/rigforge-grafana.sh up` (18:11:41Z). After 10 minutes of
+trickle (containers 10.0–10.9 GiB of the VM's 13.6 GiB, Signalyard's idle
+kind node included), the check ran at 18:22:13Z
+(`docs/img/grafana-baseline/rigforge-recheck/check.json`):
 
 | Check | Result |
 |---|---|
 | Anonymous visitor | Grafana 13.0.14, `role: Viewer`, `signedIn: false`, `anonymousEnabled: true`, Explore opens with no login wall |
-| Prometheus, Tempo, Loki | HTTP 400: `lookup prometheus/tempo/loki ... no such host`. Rigforge's compose stack was stopped, and starting it was out of scope for this check |
-| Alertmanager | HTTP 502, no alerts (same reason) |
+| Prometheus (stream lag) | 200, 1 frame, 23 rows, 28 ms |
+| Tempo (rigforge-worker traces) | 200, 1 frame, 11 rows, 53 ms |
+| Loki (rigforge-worker logs) | 200, 1 frame, 35 rows, 35 ms |
+| Alertmanager view | 200, nothing firing; Alertmanager's own API and Pagerlane's `/api/alerts` also empty |
 
-So the role is confirmed, but the data-source rows are not a baseline. The
-healthy and R2 rows above remain the data-source results. The demo's
-Grafana role re-check was not run: the demo was started (17:43:48Z) and
-brought down again (17:45:42Z) before its check, when re-runs were put on
-hold. Source: `docs/img/grafana-baseline/rigforge-recheck/check.json`.
+No Rigforge container restarted or was OOM-killed. Queue: lag 0, pending
+0, both workers running (11 dead letters left from earlier runs). Everything
+was stopped at 18:22:57Z and the lock released (status `free`).
+
+An earlier role-only check at 17:43Z (Rigforge's stack stopped, so every
+data source failed with "no such host") is in commit 6b873ef.
 
 ### Demo Grafana re-check (17:56Z)
 
