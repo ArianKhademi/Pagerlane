@@ -1,0 +1,57 @@
+{
+  "at": "2026-12-09T17:43:34.336Z",
+  "grafana": "http://localhost:13000",
+  "anonymous": {
+    "role": "Viewer",
+    "signedIn": false,
+    "anonymousEnabled": true,
+    "explore": true
+  },
+  "results": [
+    {
+      "uid": "prometheus",
+      "type": "prometheus",
+      "http": 400,
+      "ms": 36,
+      "frames": 0,
+      "rows": 0,
+      "error": "Post \"http://prometheus:9090/api/v1/query_range\": dial tcp: lookup prometheus on 127.0.0.11:53: no such host",
+      "explore_url": "http://localhost:13000/explore?schemaVersion=1&orgId=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22prometheus%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22uid%22%3A%22prometheus%22%2C%22type%22%3A%22prometheus%22%7D%2C%22expr%22%3A%22max(redis_stream_group_lag%7Bstream%3D%5C%22jobs%5C%22%2Cgroup%3D%5C%22workers%5C%22%7D)%22%2C%22range%22%3Atrue%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-1h%22%2C%22to%22%3A%22now%22%7D%7D%7D",
+      "explore_login_wall": false,
+      "explore_error_text": null,
+      "screenshot": "docs/img/grafana-baseline/rigforge-recheck/explore-prometheus.png"
+    },
+    {
+      "uid": "tempo",
+      "type": "tempo",
+      "http": 400,
+      "ms": 49,
+      "frames": 0,
+      "rows": 0,
+      "error": "Get \"http://tempo:3200/api/search?end=1796838195&limit=20&q=%7Bresource.service.name%3D%22rigforge-worker%22%7D&start=1796834595\": dial tcp: lookup tempo on 127.0.0.11:53: no such host",
+      "explore_url": "http://localhost:13000/explore?schemaVersion=1&orgId=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22uid%22%3A%22tempo%22%2C%22type%22%3A%22tempo%22%7D%2C%22queryType%22%3A%22traceql%22%2C%22query%22%3A%22%7Bresource.service.name%3D%5C%22rigforge-worker%5C%22%7D%22%2C%22limit%22%3A20%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-1h%22%2C%22to%22%3A%22now%22%7D%7D%7D",
+      "explore_login_wall": false,
+      "explore_error_text": "Failed to connect to Tempo",
+      "screenshot": "docs/img/grafana-baseline/rigforge-recheck/explore-tempo.png"
+    },
+    {
+      "uid": "loki",
+      "type": "loki",
+      "http": 400,
+      "ms": 32,
+      "frames": 0,
+      "rows": 0,
+      "error": "Get \"http://loki:3100/loki/api/v1/query_range?direction=backward&end=1796838201836926173&query=%7Bservice_name%3D%22rigforge-worker%22%7D&start=1796834601836926173&step=1000ms\": dial tcp: lookup loki on 127.0.0.11:53: no such host",
+      "explore_url": "http://localhost:13000/explore?schemaVersion=1&orgId=1&panes=%7B%22a%22%3A%7B%22datasource%22%3A%22loki%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22uid%22%3A%22loki%22%2C%22type%22%3A%22loki%22%7D%2C%22expr%22%3A%22%7Bservice_name%3D%5C%22rigforge-worker%5C%22%7D%22%2C%22queryType%22%3A%22range%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-1h%22%2C%22to%22%3A%22now%22%7D%7D%7D",
+      "explore_login_wall": false,
+      "explore_error_text": "An error occurred within the plugin",
+      "screenshot": "docs/img/grafana-baseline/rigforge-recheck/explore-loki.png"
+    },
+    {
+      "alertmanager": "alertmanager",
+      "http": 502,
+      "firing": [],
+      "screenshot": "docs/img/grafana-baseline/rigforge-recheck/alerting-groups.png"
+    }
+  ]
+}
