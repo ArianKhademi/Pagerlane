@@ -56,6 +56,12 @@ processors:
       # (string) cannot both be indexed. The value is kept under the
       # convention key set above. Found by the realstack run.
       - 'delete_key(resource.attributes, "deployment.environment.name") where resource.attributes["deployment.environment"] != nil'
+      # Log attributes named "http"/"https" (Kestrel's startup log in the demo's
+      # cart service) clash with http.* the same way; see the demo overlay.
+      - 'set(log.attributes["kestrel.http"], log.attributes["http"]) where log.attributes["http"] != nil'
+      - 'delete_key(log.attributes, "http")'
+      - 'set(log.attributes["kestrel.https"], log.attributes["https"]) where log.attributes["https"] != nil'
+      - 'delete_key(log.attributes, "https")'
 
 exporters:
   otlp_grpc/tempo:

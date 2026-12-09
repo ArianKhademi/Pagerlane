@@ -58,6 +58,15 @@ processors:
       # (string) cannot both be indexed. The value is kept under the
       # convention key set above. Found by the realstack run.
       - 'delete_key(resource.attributes, "deployment.environment.name") where resource.attributes["deployment.environment"] != nil'
+      # Same mapping clash on log attributes, found on the full demo: cart's
+      # ASP.NET startup log carries a plain "http" attribute (Kestrel's port).
+      # If it is indexed first, attributes.http becomes text and OpenSearch
+      # rejects every later log with http.request.method (and the other
+      # http.* attributes) for the rest of the day's index.
+      - 'set(log.attributes["kestrel.http"], log.attributes["http"]) where log.attributes["http"] != nil'
+      - 'delete_key(log.attributes, "http")'
+      - 'set(log.attributes["kestrel.https"], log.attributes["https"]) where log.attributes["https"] != nil'
+      - 'delete_key(log.attributes, "https")'
 
 service:
   pipelines:
