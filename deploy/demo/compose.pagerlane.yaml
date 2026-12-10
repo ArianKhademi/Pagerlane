@@ -14,10 +14,12 @@ services:
       - ${PAGERLANE_ROOT}/deploy/demo/tempo.yaml:/etc/tempo.yaml:ro
     ports:
       - "3200:3200"
+    environment:
+      - "GOMEMLIMIT=1600MiB"
     deploy:
       resources:
         limits:
-          memory: 1G
+          memory: 2G
     restart: unless-stopped
 
   alertmanager:
@@ -143,6 +145,34 @@ services:
       resources:
         limits:
           memory: 400M
+
+  # Same 45-minute run, after the raises above: valkey-cart and shipping
+  # peaked at 17.0 of 20 MiB (85%), ad at 252.3 of 300 (84%).
+  valkey-cart:
+    deploy:
+      resources:
+        limits:
+          memory: 32M
+
+  shipping:
+    deploy:
+      resources:
+        limits:
+          memory: 32M
+
+  ad:
+    deploy:
+      resources:
+        limits:
+          memory: 400M
+
+  # Kafka (heap fixed at 400m by the demo) grew without dropping back:
+  # 465 MiB at 23:40Z to 547 MiB at 01:13Z, 92% of 620M by the second run.
+  kafka:
+    deploy:
+      resources:
+        limits:
+          memory: 900M
 
   otel-collector:
     depends_on:

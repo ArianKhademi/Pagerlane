@@ -11,6 +11,11 @@ distributor:
           endpoint: "0.0.0.0:4317"
         http:
           endpoint: "0.0.0.0:4318"
+# The ingester holds traces in memory until it cuts a block (default every
+# 30 minutes). In a 45-minute run (2026-12-09) Tempo reached its memory limit
+# ~31 minutes in and started refusing pushes. Cut blocks every 5 minutes.
+ingester:
+  max_block_duration: 5m
 storage:
   trace:
     backend: local
