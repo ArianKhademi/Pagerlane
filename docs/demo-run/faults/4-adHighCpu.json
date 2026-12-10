@@ -1,0 +1,34 @@
+{
+  "flag": "adHighCpu",
+  "variant": "on",
+  "expected_alert": "ServiceHighCpu",
+  "service": "ad",
+  "flip": "2026-12-09T01:40:04.415938+00:00",
+  "alerts_before": [],
+  "all_alerts_seen": [
+    {
+      "labels": {
+        "alertname": "ServiceHighCpu",
+        "container_name": "ad",
+        "deployment_environment": "demo",
+        "service_name": "ad",
+        "severity": "warning"
+      },
+      "startsAt": "2026-12-09T01:41:28.287Z",
+      "first_seen": "2026-12-09T01:41:29.568294+00:00"
+    }
+  ],
+  "match": {
+    "labels": {
+      "alertname": "ServiceHighCpu",
+      "container_name": "ad",
+      "deployment_environment": "demo",
+      "service_name": "ad",
+      "severity": "warning"
+    },
+    "startsAt": "2026-12-09T01:41:28.287Z",
+    "first_seen": "2026-12-09T01:41:29.568294+00:00"
+  },
+  "flip_to_startsAt_s": 83.9,
+  "flip_to_first_seen_s": 85.2
+}

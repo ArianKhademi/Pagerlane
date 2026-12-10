@@ -1,0 +1,21 @@
+# Dependencies and builds
+node_modules/
+frontend/dist/
+backend/pagerlane
+/pagerlane
+*.test
+# Local environments
+.demo/
+.realstack/
+# Test output
+e2e/results/
+e2e/test-results/
+e2e/playwright-report/
+# Study data stays out of git (participant data); see docs/study/README.md
+study-data/
+.env
+.DS_Store
+__pycache__/
+*.tsbuildinfo
+.signalyard/
+.rigforge/

@@ -1,0 +1,124 @@
+# Pagerlane on Rigforge's local observability stack (docker compose with
+# deploy/observability/compose.yml in the Rigforge repo: `make obs-up`).
+# Config only: Rigforge's own Prometheus, Alertmanager, Tempo and Loki, its
+# own alert rules, and the fault hooks in scripts/scenarios/rigforge.py.
+#
+#   scripts/rigforge-up.sh   # checks the stack, starts Pagerlane on :8089
+listen: ":8089"
+environment: local
+database_url: ${DATABASE_URL}
+
+datasources:
+  - name: prometheus
+    type: prometheus
+    url: http://localhost:9090
+  - name: alertmanager
+    type: alertmanager
+    url: http://localhost:9093
+  - name: tempo
+    type: tempo
+    url: http://localhost:3200
+  - name: loki
+    type: loki
+    url: http://localhost:3100
+
+routing:
+  metrics: prometheus
+  alerts: alertmanager
+  traces: tempo
+  logs: loki
+
+# Rigforge's rules route on an owner label and set no service_name (a gap
+# against docs/conventions.md, reported rather than remapped). Each of these
+# alerts is about the job pipeline, whose consumer is the worker.
+alert_services:
+  RigforgeDeadLetters: rigforge-worker
+  RigforgeQueueBacklog: rigforge-worker
+  RigforgeRedisRestarted: rigforge-worker
+  RigforgeStageLatencyRegression: rigforge-worker
+
+# Latency comes from Rigforge's own job histograms, not span metrics: its
+# collector's spanmetrics buckets are written as bare numbers
+# ([0.005, 0.01, ...]), which the Collector reads as nanosecond durations,
+# so every span lands in +Inf and a p95 over them is meaningless (a
+# Rigforge bug, reported, not changed here). Job time per delivery for the
+# worker; per stage for the endpoint table (stage name as span_name).
+queries:
+  latency_p95: '1000 * histogram_quantile(0.95, sum by (le) (rate(rigforge_job_duration_seconds_bucket{service_name="{{.Service}}"}[{{.Range}}])))'
+  endpoint_latency_p95: '1000 * histogram_quantile(0.95, sum by (span_name, le) (label_replace(rate(rigforge_job_stage_duration_seconds_bucket{service_name="{{.Service}}"}[{{.Range}}]), "span_name", "$1", "app_stage", "(.*)")))'
+
+# The job pipeline's own state, for causes the request metrics do not show.
+charts:
+  - title: Jobs waiting for a worker (stream lag)
+    query: 'max(redis_stream_group_lag{stream="jobs",group="workers"})'
+    unit: count
+  # Not redis_stream_group_consumers: a stopped worker stays registered in
+  # the consumer group, so that count does not drop (seen in R3).
+  - title: Running worker containers (cAdvisor)
+    query: 'count(container_memory_working_set_bytes{name=~"rigforge-worker-.*"}) or vector(0)'
+    unit: count
+  - title: Seconds since a worker last read the jobs stream
+    query: 'min(redis_stream_group_consumer_idle_seconds{stream="jobs",group="workers"})'
+    unit: seconds
+  - title: Failed or retried job deliveries per minute
+    query: 'sum(rate(rigforge_jobs_total{outcome=~"retry|dead_letter|error"}[{{.Range}}])) * 60 or vector(0)'
+    unit: count
+  - title: Redis uptime
+    query: 'max(redis_uptime_in_seconds)'
+    unit: seconds
+  - title: Dead-lettered jobs (jobs:dead length)
+    query: 'max(redis_stream_length{stream="jobs:dead"})'
+    unit: count
+
+analysis:
+  # Jobs arrive about once a minute, so error ratios move in large steps.
+  min_error_ratio: 0.05
+
+scaler:
+  type: none
+  reason: >-
+    On docker compose the workers are two fixed containers. On Kubernetes
+    Rigforge scales them with KEDA on the queue lag.
+
+# Rigforge publishes Grafana on 3000; on the study Mac 3000 is taken
+# (open-webui), so its image runs on 13000 (docs/study/facilitator-checklist.md).
+links:
+  grafana: http://localhost:13000/
+  prometheus: http://localhost:9090/
+  alertmanager: http://localhost:9093/
+  traces: http://localhost:13000/explore?left=%7B%22datasource%22:%22tempo%22,%22queries%22:%5B%7B%22query%22:%22{trace_id}%22%7D%5D%7D
+
+# The study task set: 3 tasks per participant, at most one flag flip. S1
+# runs on the OpenTelemetry Demo, R2 and R3 on Rigforge; each environment
+# has its own Pagerlane and Grafana (docs/study/README.md, "Environments").
+# This block is the same in every config so each Pagerlane serves the same
+# schedule.
+study:
+  enabled: true
+  scenarios:
+    - id: S1
+      title: Checkout payments failing
+      environment: otel-demo
+      flag: paymentFailure
+      variant: "50%"
+      inject: scripts/scenarios/inject.sh S1
+      reset: scripts/scenarios/reset.sh
+      alertname: ServiceHighErrorRate
+      service: payment
+      root_cause: The paymentFailure feature flag was set to 50%, so the payment service fails half of Charge requests; checkout and frontend fail as callers.
+    - id: R2
+      title: Motion jobs dead-lettered
+      environment: rigforge
+      inject: scripts/scenarios/rigforge.py inject R2
+      reset: scripts/scenarios/rigforge.py reset
+      alertname: RigforgeDeadLetters
+      service: rigforge-worker
+      root_cause: Object storage (MinIO, behind toxiproxy) resets every connection, so the worker's S3 downloads fail; after 3 attempts each job goes to jobs:dead. Nothing was deployed or flipped.
+    - id: R3
+      title: Uploads waiting for processing
+      environment: rigforge
+      inject: scripts/scenarios/rigforge.py inject R3
+      reset: scripts/scenarios/rigforge.py reset
+      alertname: RigforgeQueueBacklog
+      service: rigforge-worker
+      root_cause: Both worker containers are stopped, so nothing consumes the jobs stream; new uploads pile up as lag. Nothing was deployed or flipped.
