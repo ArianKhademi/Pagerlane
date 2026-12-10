@@ -379,3 +379,74 @@ Also fixed: `demo_compose` now passes `DEMO_VERSION` itself. The demo's
 `latest-*` images; the new recommendation image's health check needs `nc`,
 which it lacks, so the frontend never started. Every result above ran on
 the 3.1.0 images.
+
+## Demo headroom for back-to-back 45-minute sessions (2026-12-09/10)
+
+Lock: Pagerlane held `~/.docker-vm.lock` (shared script) from
+2026-12-09T23:38:16Z to 2026-12-10T02:00:14Z. All runs below are inside
+that window, OTel Demo 3.1.0, every flag off. Memory sampled with
+`docker stats` every 30 s; restarts from `RestartCount`, plus
+`docker events` `oom`/`die`; alerts from Alertmanager and Pagerlane.
+
+Also removed: the 25 upstream `ghcr.io/open-telemetry/demo:latest-*` image
+tags pulled by mistake earlier (unused; no container referenced them);
+image storage went from 56.8 GB to 50.66 GB.
+
+| Run | Window (UTC) | Restarts | OOM / die events | Alerts | Note |
+|---|---|---:|---:|---:|---|
+| 1 | 23:39:56–00:25:30 | 0 | 0 | 0 | Tempo reached 1007 of 1024 MiB at ~00:12 and refused pushes (200 "pusher failed") |
+| 2 | 00:27:52–01:13:25 | 0 | 0 | 0 | Tempo fixed (24%); Kafka at 92% and still growing |
+| 3 | 01:14:01–01:59:30 | 0 | 0 | 0 | Final limits; stack up since 23:39, so this is the third session back to back |
+
+Changes, all in `deploy/demo/compose.pagerlane.yaml` and `deploy/demo/tempo.yaml`:
+
+- Above ~85% in the 15-minute run of 2026-12-09 19:06Z: opensearch
+  1024→1536M, accounting 160→256M, astronomy-db 80→128M, plus quote
+  40→64M (82%) and fraud-detection 300→400M (81%). About 1.5x the peak.
+- Tempo: the ingester kept 30 minutes of traces in memory before cutting a
+  block, so it hit its limit ~31 minutes in. Now `max_block_duration: 5m`,
+  limit 1G→2G, `GOMEMLIMIT=1600MiB`.
+- 84–85% in run 1: valkey-cart and shipping 20→32M, ad 300→400M.
+- Kafka grew without dropping back (465 MiB at 23:40, 547 at 01:13; 92%
+  of 620M in run 2): 620→900M. Applied with `docker update` to the
+  running container, so run 3 continued the same Kafka process.
+
+Run 3, final limits: every service at or below 78% of its limit. Tempo
+still logged 8 `context canceled` pushes: 31 of 200,795 spans (0.016%), in
+short bursts during block flushes, with Tempo at most at 44% of its limit.
+Jaeger lost none.
+
+Peak memory as % of each limit (run 1 and 2 % against the limits in force then):
+
+| Service | Limit (MiB) | Run 3 peak (MiB) | Run 3 | Run 2 | Run 1 |
+|---|---:|---:|---:|---:|---:|
+| quote | 64 (was 40) | 49.8 | 78% | 65% | 69% |
+| flagd | 160 | 121.1 | 76% | 74% | 83% |
+| currency | 20 | 15.1 | 76% | 70% | 72% |
+| email | 100 | 72.3 | 72% | 69% | 73% |
+| opensearch | 1536 (was 1024) | 1103.9 | 72% | 72% | 71% |
+| payment | 256 | 176.8 | 69% | 40% | 43% |
+| product-catalog | 64 | 43.1 | 67% | 77% | 62% |
+| frontend-proxy | 90 | 60.6 | 67% | 68% | 61% |
+| kafka | 900 (was 620) | 589.4 | 65% | 92% | 81% |
+| checkout | 64 | 41.7 | 65% | 62% | 74% |
+| shipping | 32 (was 20) | 19.6 | 61% | 64% | 85% |
+| frontend | 250 | 152.0 | 61% | 67% | 61% |
+| ad | 400 (was 300) | 238.2 | 60% | 57% | 84% |
+| astronomy-db | 128 (was 80) | 72.5 | 57% | 58% | 55% |
+| otel-collector | 400 | 223.1 | 56% | 68% | 55% |
+| flagd-ui | 200 | 110.7 | 55% | 56% | 54% |
+| valkey-cart | 32 (was 20) | 17.7 | 55% | 57% | 85% |
+| accounting | 256 (was 160) | 140.9 | 55% | 51% | 51% |
+| fraud-detection | 400 (was 300) | 219.7 | 55% | 54% | 55% |
+| tempo | 2048 (was 1024) | 906.9 | 44% | 24% | 98% |
+| prometheus | 400 | 171.2 | 43% | 43% | 30% |
+| cart | 160 | 67.0 | 42% | 38% | 64% |
+| alertmanager | 100 | 38.9 | 39% | 41% | 43% |
+| load-generator | 1500 | 528.6 | 35% | 40% | 43% |
+| jaeger | 1200 | 415.2 | 35% | 35% | 32% |
+| opamp-server | 65 | 18.3 | 28% | 36% | 33% |
+| grafana | 1024 | 286.8 | 28% | 20% | 34% |
+| telemetry-docs | 100 | 15.4 | 15% | 15% | 18% |
+| recommendation | 500 | 60.0 | 12% | 14% | 12% |
+| image-provider | 120 | 13.7 | 11% | 13% | 10% |
